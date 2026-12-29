@@ -1,0 +1,12 @@
+/build*/
+/out/
+/openocd/
+/openocd-builds/*/
+/openocd-builds/*.zip
+/UsbDriverTool/
+/STLinkNucleoDriverSigned.zip
+/RESUME.md
+/.vs/
+*.user
+/config/local.json
+*.log

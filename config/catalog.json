@@ -1,0 +1,220 @@
+{
+    "engines": [
+        {
+            "id": "xpack",
+            "name": "xPack 0.12.0-7",
+            "exe": "openocd-builds/xpack/bin/openocd.exe",
+            "scripts": "openocd-builds/xpack/openocd/scripts"
+        },
+        {
+            "id": "espressif",
+            "name": "Espressif 0.12.0 · 20261216",
+            "exe": "openocd-builds/espressif/bin/openocd.exe",
+            "scripts": "openocd-builds/espressif/share/openocd/scripts"
+        },
+        {
+            "id": "microsemi",
+            "name": "SoftConsole 0.10.0+dev",
+            "exe": "openocd/bin/openocd.exe",
+            "scripts": "openocd/share/openocd/scripts",
+            "legacy": true,
+            "microsemi": true
+        }
+    ],
+    "probes": [
+        {
+            "id": "jlink",
+            "name": "J-Link",
+            "usb": [
+                "1366:*"
+            ],
+            "interfaceCfg": "interface/jlink.cfg",
+            "legacySelector": "jlink serial",
+            "transports": [
+                "swd",
+                "jtag"
+            ]
+        },
+        {
+            "id": "stlink",
+            "name": "ST-Link",
+            "usb": [
+                "0483:3744",
+                "0483:3748",
+                "0483:374b",
+                "0483:374d",
+                "0483:374e",
+                "0483:374f",
+                "0483:3752",
+                "0483:3753",
+                "0483:3754",
+                "0483:3755",
+                "0483:3757"
+            ],
+            "interfaceCfg": "interface/stlink.cfg",
+            "legacySelector": "hla_serial",
+            "transports": [
+                "swd",
+                "jtag"
+            ]
+        },
+        {
+            "id": "tiny-h",
+            "name": "Olimex ARM-USB-TINY-H",
+            "usb": [
+                "15ba:002a"
+            ],
+            "interfaceCfg": "interface/ftdi/olimex-arm-usb-tiny-h.cfg",
+            "legacySelector": "ftdi_serial",
+            "transports": [
+                "jtag"
+            ]
+        },
+        {
+            "id": "flashpro4",
+            "name": "FlashPro 4",
+            "usb": [
+                "1514:2006",
+                "1514:2007"
+            ],
+            "interfaceCfg": "interface/microsemi-flashpro.cfg",
+            "legacySelector": "microsemi_flashpro port",
+            "transports": [
+                "jtag"
+            ],
+            "flashPro": true
+        },
+        {
+            "id": "flashpro5",
+            "name": "FlashPro 5",
+            "usb": [
+                "1514:2008"
+            ],
+            "interfaceCfg": "interface/microsemi-flashpro.cfg",
+            "legacySelector": "microsemi_flashpro port",
+            "transports": [
+                "jtag"
+            ],
+            "flashPro": true
+        }
+    ],
+    "targets": [
+        {
+            "id": "STM32F405RG",
+            "name": "STM32F405RG",
+            "base": "0x08000000",
+            "size": 1048576,
+            "sectors": [16384, 16384, 16384, 16384, 65536, 131072, 131072, 131072, 131072, 131072, 131072, 131072],
+            "ram": [
+                {"name": "SRAM1 + SRAM2", "base": "0x20000000", "size": 131072, "pageSize": 256}
+            ],
+            "uidAddress": "0x1FFF7A10",
+            "chipId": "0x413",
+            "targetCfg": "target/stm32f4x.cfg",
+            "probes": [
+                "jlink",
+                "stlink",
+                "tiny-h"
+            ]
+        },
+        {
+            "id": "STM32F407VG",
+            "name": "STM32F407VG",
+            "base": "0x08000000",
+            "size": 1048576,
+            "sectors": [16384, 16384, 16384, 16384, 65536, 131072, 131072, 131072, 131072, 131072, 131072, 131072],
+            "ram": [
+                {"name": "SRAM1 + SRAM2", "base": "0x20000000", "size": 131072, "pageSize": 256}
+            ],
+            "uidAddress": "0x1FFF7A10",
+            "chipId": "0x413",
+            "targetCfg": "target/stm32f4x.cfg",
+            "probes": [
+                "jlink",
+                "stlink",
+                "tiny-h"
+            ]
+        },
+        {
+            "id": "STM32F103C8",
+            "name": "STM32F103C8",
+            "base": "0x08000000",
+            "size": 65536,
+            "pageSize": 1024,
+            "ram": [
+                {"name": "SRAM", "base": "0x20000000", "size": 20480, "pageSize": 256}
+            ],
+            "uidAddress": "0x1FFFF7E8",
+            "chipId": "0x410",
+            "targetCfg": "target/stm32f1x.cfg",
+            "probes": [
+                "jlink",
+                "stlink",
+                "tiny-h"
+            ]
+        },
+        {
+            "id": "A2F060",
+            "name": "A2F060 MSS",
+            "base": "0x60000000",
+            "size": 131072,
+            "envmSize": 131072,
+            "pageSize": 128,
+            "eraseSupported": false,
+            "writableSize": 0,
+            "ram": [
+                {"name": "eSRAM", "base": "0x20000000", "size": 16384, "pageSize": 256}
+            ],
+            "targetCfg": "board/microsemi-cortex-m3.cfg",
+            "microsemi": true,
+            "probes": [
+                "jlink",
+                "tiny-h",
+                "flashpro4",
+                "flashpro5"
+            ]
+        },
+        {
+            "id": "A2F200",
+            "name": "A2F200 MSS",
+            "base": "0x60000000",
+            "size": 262144,
+            "envmSize": 262144,
+            "pageSize": 128,
+            "eraseSupported": false,
+            "writableSize": 0,
+            "ram": [
+                {"name": "eSRAM", "base": "0x20000000", "size": 65536, "pageSize": 256}
+            ],
+            "targetCfg": "board/microsemi-cortex-m3.cfg",
+            "microsemi": true,
+            "probes": [
+                "jlink",
+                "tiny-h",
+                "flashpro4",
+                "flashpro5"
+            ]
+        },
+        {
+            "id": "A2F500",
+            "name": "A2F500 MSS",
+            "base": "0x60000000",
+            "size": 524288,
+            "envmSize": 524288,
+            "pageSize": 128,
+            "eraseSupported": false,
+            "writableSize": 0,
+            "ram": [
+                {"name": "eSRAM", "base": "0x20000000", "size": 65536, "pageSize": 256}
+            ],
+            "targetCfg": "board/microsemi-cortex-m3.cfg",
+            "microsemi": true,
+            "probes": [
+                "jlink",
+                "tiny-h",
+                "flashpro4",
+                "flashpro5"
+            ]
+        }
+    ]
+}

@@ -501,7 +501,7 @@ editSettings (QWidget* parent, bool ru)
     QJsonObject builtin;
     QJsonObject local;
     QByteArray original;
-    for (const auto& file : {folder.filePath ("catalog.json"), path})
+    for (const auto& file : {catalogPath (), path})
     {
         QFile in (file);
         if (file == path && !in.exists ())
@@ -819,6 +819,12 @@ editSettings (QWidget* parent, bool ru)
                               return;
                           }
                           current.close ();
+                          if (!folder.mkpath ("."))
+                          {
+                              QMessageBox::warning (&dialog, "local.json",
+                                                    (ru ? "Не удалось создать каталог настроек " : "Cannot create settings directory ") + folder.path ());
+                              return;
+                          }
                           QSaveFile out (path);
                           const auto bytes = QJsonDocument (local).toJson ();
                           if (!out.open (QIODevice::WriteOnly) || out.write (bytes) != bytes.size () || !out.commit ())

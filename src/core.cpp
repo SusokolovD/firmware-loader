@@ -186,16 +186,24 @@ applyMemoryMap (QJsonObject& row, const QJsonValue& replacement)
     }
 }
 
+QString
+catalogPath ()
+{
+    const auto path = QDir (QCoreApplication::applicationDirPath ()).filePath ("config/catalog.json");
+    return QFileInfo::exists (path) ? path : QStringLiteral (":/config/catalog.json");
+}
+
 QJsonObject
 catalog ()
 {
     const QDir folder (QCoreApplication::applicationDirPath ());
     QJsonObject result;
     QJsonObject maps;
-    for (const auto& file : {"catalog.json", "local.json"})
+    const auto local = folder.filePath ("config/local.json");
+    for (const auto& file : {catalogPath (), local})
     {
-        QFile input (folder.filePath (QStringLiteral ("config/") + file));
-        if (!input.exists ())
+        QFile input (file);
+        if (file == local && !input.exists ())
         {
             continue;
         }

@@ -6,7 +6,7 @@
 #endif
 
 [Setup]
-AppId=FirmwareLoader.Desktop
+AppId={code:FirmwareAppId}
 AppName=Firmware Loader
 AppVersion={#FirmwareVersion}
 VersionInfoDescription=Firmware Loader Setup
@@ -27,6 +27,7 @@ DisableProgramGroupPage=no
 AllowNoIcons=yes
 ChangesEnvironment=yes
 UsePreviousAppDir=yes
+UsePreviousLanguage=no
 UsePreviousSetupType=yes
 UsePreviousTasks=yes
 CloseApplications=no

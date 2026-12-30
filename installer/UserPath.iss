@@ -1,8 +1,65 @@
 ﻿[Code]
 const
+  FwDefaultId = 'FirmwareLoader.Desktop';
+  FwUninstallRoot = 'Software\Microsoft\Windows\CurrentVersion\Uninstall';
+  FwPreviousSuffix = '.FirmwareLoader_is1';
   FwPathKey = 'Software\Firmware Loader\Installer';
   FwPathMarker = 'UserPathEntry';
   FwPathLimit = 32767;
+
+var
+  FwResolvedId, FwPreviousPathKey, FwPreviousDir: String;
+
+{ Для обновления используем уже зарегистрированный AppId. Inno Setup сможет
+  продолжить старый журнал удаления и восстановить выбор компонентов. }
+function FirmwareAppId(Param: String): String;
+var
+  Names: TArrayOfString;
+  I, J, N: Integer;
+  Key, Title, Prefix, Publisher, Compact, Folder: String;
+  Valid: Boolean;
+begin
+  if FwResolvedId <> '' then
+  begin
+    Result := FwResolvedId;
+    Exit;
+  end;
+  FwResolvedId := FwDefaultId;
+  Result := FwResolvedId;
+  if RegKeyExists(HKCU, FwUninstallRoot + '\' + FwDefaultId + '_is1') or
+    not RegGetSubkeyNames(HKCU, FwUninstallRoot, Names) then
+    Exit;
+  for I := 0 to GetArrayLength(Names) - 1 do
+  begin
+    N := Length(Names[I]) - Length(FwPreviousSuffix);
+    if (N < 1) or (N > 64) or
+      (CompareText(Copy(Names[I], N + 1, Length(FwPreviousSuffix)), FwPreviousSuffix) <> 0) then
+      Continue;
+    Prefix := Copy(Names[I], 1, N);
+    Valid := True;
+    for J := 1 to N do
+      if Pos(Prefix[J], 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') = 0 then
+        Valid := False;
+    Key := FwUninstallRoot + '\' + Names[I];
+    if not Valid or not RegQueryStringValue(HKCU, Key, 'DisplayName', Title) or
+      (Pos('Firmware Loader', Title) <> 1) or
+      not RegQueryStringValue(HKCU, Key, 'InstallLocation', Folder) or (Folder = '') then
+      Continue;
+    FwResolvedId := Prefix + '.FirmwareLoader';
+    Result := FwResolvedId;
+    if RegQueryStringValue(HKCU, Key, 'Publisher', Publisher) then
+    begin
+      Compact := Publisher;
+      StringChangeEx(Compact, ' ', '', True);
+      if CompareText(Compact, Prefix) = 0 then
+      begin
+        FwPreviousPathKey := 'Software\' + Publisher + '\Firmware Loader\Installer';
+        FwPreviousDir := RemoveBackslashUnlessRoot(Folder);
+      end;
+    end;
+    Exit;
+  end;
+end;
 
 function FwRegGetValue(Key: HKEY; Subkey, Name: String; Flags: DWORD;
   var Kind: DWORD; Buffer: String; var Bytes: DWORD): Longint;
@@ -100,6 +157,24 @@ begin
     Result := RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Value)
   else
     Result := RegWriteStringValue(HKCU, 'Environment', 'Path', Value);
+end;
+
+{ Переносится только собственная отметка предыдущей установки. Сам PATH
+  обрабатывается ниже по тем же правилам, что и при обычном обновлении. }
+procedure FwMigratePathMarker;
+var
+  Tag, Current: String;
+  Kind: DWORD;
+begin
+  if (FwPreviousPathKey = '') or RegValueExists(HKCU, FwPathKey, FwPathMarker) then
+    Exit;
+  if not FwReadString(FwPreviousPathKey, FwPathMarker, Tag, Kind) or (Kind <> 1) or
+    (Length(Tag) < 2) or (Pos(Copy(Tag, 1, 1), 'NSP') = 0) or (Pos(';', Tag) <> 0) or
+    (CompareText(Copy(Tag, 2, Length(Tag)), FwPreviousDir) <> 0) then
+    Exit;
+  if RegWriteStringValue(HKCU, FwPathKey, FwPathMarker, Tag) and
+    RegQueryStringValue(HKCU, FwPreviousPathKey, FwPathMarker, Current) and (Current = Tag) then
+    RegDeleteValue(HKCU, FwPreviousPathKey, FwPathMarker);
 end;
 
 procedure FwUpdatePath(AddEntry, Uninstalling: Boolean);
@@ -222,7 +297,10 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
+    FwMigratePathMarker;
     FwUpdatePath(WizardIsTaskSelected('addpath'), False);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

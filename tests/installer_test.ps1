@@ -87,6 +87,8 @@ function Assert-TestInstallation([bool] $Full) {
     Assert-TestCondition ($info.FileVersion -eq $version -and $info.ProductVersion -eq $version) 'Версия GUI отличается от VERSION.'
     Assert-TestCondition ((Invoke-TestCli '--version').version -eq $version) 'Версия CLI отличается от VERSION.'
     foreach ($binary in 'FirmwareLoader.exe', 'fwloader.exe') {
+        $metadata = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $app $binary))
+        Assert-TestCondition ([string]::IsNullOrWhiteSpace($metadata.LegalCopyright)) "Лишняя строка копирайта в $binary"
         $reference = (Get-FileHash -LiteralPath (Join-Path $build $binary) -Algorithm SHA256).Hash
         $installed = (Get-FileHash -LiteralPath (Join-Path $app $binary) -Algorithm SHA256).Hash
         Assert-TestCondition ($reference -eq $installed) "Установленная программа отличается от сборки $binary"
@@ -137,10 +139,13 @@ function Assert-TestFixtures {
     }
 }
 
-$registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FirmwareLoader.Desktop_is1'
+$uninstallRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+$registration = Join-Path $uninstallRoot 'FirmwareLoader.Desktop_is1'
 Assert-TestCondition (-not (Test-Path -LiteralPath $registration)) 'У текущего пользователя уже установлен Firmware Loader. Тест отменён.'
-$marker = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Firmware Loader\Installer' -Name 'UserPathEntry' -ErrorAction SilentlyContinue
-Assert-TestCondition ($null -eq $marker) 'В реестре есть сохранённая привязка PATH прежней установки. Тест отменён.'
+if (Test-Path -LiteralPath $uninstallRoot) {
+    $previous = @(Get-ChildItem -LiteralPath $uninstallRoot | Where-Object { $_.PSChildName -like '*.FirmwareLoader_is1' })
+    Assert-TestCondition ($previous.Count -eq 0) 'Обнаружена прежняя установка Firmware Loader. Тест отменён.'
+}
 # Даже без записи удаления могла остаться привязка PATH к предыдущей установке.
 $markerKey = 'HKCU:\Software\Firmware Loader\Installer'
 if (Test-Path -LiteralPath $markerKey) {
@@ -149,6 +154,8 @@ if (Test-Path -LiteralPath $markerKey) {
 }
 $setup = Get-Item -LiteralPath $Installer
 Assert-TestCondition (-not $setup.PSIsContainer -and $setup.Extension -eq '.exe') 'Передайте путь к установочному EXE.'
+Assert-TestCondition ([string]::IsNullOrWhiteSpace($setup.VersionInfo.CompanyName)) 'В установщике указан издатель.'
+Assert-TestCondition ([string]::IsNullOrWhiteSpace($setup.VersionInfo.LegalCopyright)) 'В установщике есть строка копирайта.'
 $root = Split-Path -Parent $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
 $originalPath = [Environment]::GetEnvironmentVariable('Path', 'User')

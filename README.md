@@ -1,12 +1,58 @@
 # Firmware Loader 0.10.0
 
-Автор — **SusokolovD**.
+Firmware Loader прошивает микроконтроллеры Arm Cortex-M из файлов BIN и Intel HEX, проверяет запись и помогает найти причину сбоя. В Windows программа работает через OpenOCD. На Android она обращается к программатору напрямую по USB OTG.
 
-Оконная и консольная программы для Windows x64 на Qt 6. Обе используют общий каталог, проверку образов и исполнитель OpenOCD.
+| Платформа | Скачать | Документация |
+| --- | --- | --- |
+| Android 8.0+ | [APK для телефона](https://github.com/SusokolovD/firmware-loader/releases/download/v0.10.0/FirmwareLoader-0.10.0-android.apk) | [Подключение](#android) · [Сборка APK](android/README.md#сборка-и-перенос-на-другой-пк) |
+| Windows x64 | [Оконная версия](https://github.com/SusokolovD/firmware-loader/releases/download/v0.10.0/FirmwareLoader.exe) · [CLI](https://github.com/SusokolovD/firmware-loader/releases/download/v0.10.0/fwloader.exe) | [Первый запуск](#windows-x64) · [Командная строка](#командная-строка) · [Сборка](#сборка) |
 
-В [версии для Android](android/README.md) доступны проекты, прошивка BIN и Intel HEX, чтение и запись памяти и [отладка Cortex-M](android/DEBUG.md) через USB OTG. Приложение работает автономно. Таблицы совместимости адаптеров и МК, порядок проверки платы и инструкция для сборки на Windows приведены в руководстве Android.
+Автор — **SusokolovD**. [Описание релиза и контрольные суммы SHA-256](https://github.com/SusokolovD/firmware-loader/releases/tag/v0.10.0)
 
-## Первый запуск
+## Android
+
+Понадобятся телефон с поддержкой USB Host, кабель OTG и совместимый программатор. Приложение работает без ПК, сети и root-доступа.
+
+**Первое чтение STM32F405.** Подключите ST-Link/V2 к плате по SWD и к телефону через OTG. На вкладке «Прошивка» нажмите **«Прочитать ID и Flash»** и разрешите доступ к USB. Приложение прочитает идентификатор МК и первые 256 байт Flash с адреса `0x08000000` без остановки ядра и сброса платы. Дамп можно сохранить в BIN.
+
+<p align="center">
+  <a href="android/guide/flash.png"><img src="android/guide/flash.png" width="31%" alt="Прошивка на Android. Чтение ID, выбор BIN или HEX и проверка образа"></a>
+  <a href="android/guide/debug.png"><img src="android/guide/debug.png" width="31%" alt="Отладка на Android. Управление ядром Cortex-M, регистры, стек и точки останова"></a>
+  <a href="android/guide/memory.png"><img src="android/guide/memory.png" width="31%" alt="Память на Android. Выбор области, адреса, длины и секторов Flash"></a>
+</p>
+
+<details>
+<summary>Показать проект и настройки Android</summary>
+
+<p align="center">
+  <a href="android/guide/project.png"><img src="android/guide/project.png" width="36%" alt="Проект с платой STM32F405RG, подключением ST-Link по SWD и группировкой по модулям"></a>
+  <a href="android/guide/about.png"><img src="android/guide/about.png" width="36%" alt="Вкладка «Ещё» с настройками записи, журналом и сведениями о приложении"></a>
+</p>
+
+</details>
+
+- **Проекты.** Создайте проект на телефоне или откройте JSON с ПК и заново выберите файлы прошивки. Для каждой платы задайте модель МК, программатор, интерфейс SWD или JTAG и частоту. Платы можно группировать по модулям.
+- **Прошивка.** Проверьте BIN или Intel HEX без платы, сравните образ с Flash или запишите его с проверкой. При расхождении приложение покажет первый несовпавший адрес.
+- **Память.** Сохраните дамп, отредактируйте байты в шестнадцатеричном представлении, запишите BIN по заданному адресу в Flash или ОЗУ. Для STM32 можно выбрать отдельные секторы или страницы для стирания.
+- **[Отладка Cortex-M](android/DEBUG.md).** Просматривайте регистры, стек и код Thumb, ставьте аппаратные точки останова и исследуйте причины HardFault. Имена функций и переменных можно загрузить из ELF или MAP.
+
+**Совместимость.** В каталог входят STM32F103C8, STM32F405RG, STM32F407VG и SmartFusion A2F060, A2F200, A2F500. В приложение встроены драйверы ST-Link, J-Link, Olimex ARM-USB-TINY-H и Embedded FlashPro5. Внешние FlashPro 4 и 5 видны в списке USB, но доступ к плате через них заблокирован. Проверьте сочетание МК, программатора и интерфейса в [таблице совместимости](android/README.md#поддержка-программаторов-и-плат).
+
+> **Проверка на оборудовании.** На телефоне в прототипе проверено чтение ID и начала Flash STM32F405 через ST-Link/V2. Снимки интерфейса версии 0.10.0 сделаны в Robolectric на Android 14. Запись, стирание, отладка и остальные адаптеры проверены на программных моделях. Перед записью сохраните резервную копию и проверьте свою конфигурацию на запасной плате.
+
+[Руководство для Android](android/README.md) · [Если нет связи](android/README.md#если-нет-связи) · [Добавление микроконтроллера](android/README.md#карта-памяти-и-новый-мк)
+
+## Windows x64
+
+Графическое приложение `FirmwareLoader.exe` и консольная утилита `fwloader.exe` на Qt 6 используют общий каталог микроконтроллеров и одинаково проверяют образы. Для связи с платой нужны драйвер программатора и сборка OpenOCD.
+
+<p align="center">
+  <a href="assets/screenshots/windows-flash.png"><img src="assets/screenshots/windows-flash.png" width="31%" alt="Прошивка в Windows. Выбор STM32F405RG, J-Link, SWD и файла прошивки"></a>
+  <a href="assets/screenshots/windows-debug.png"><img src="assets/screenshots/windows-debug.png" width="31%" alt="Отладка в тёмной теме Windows. Панели кода Thumb, регистров и стека"></a>
+  <a href="assets/screenshots/windows-memory.png"><img src="assets/screenshots/windows-memory.png" width="31%" alt="Работа с ОЗУ в Windows. Редактирование тестового буфера в шестнадцатеричной таблице"></a>
+</p>
+
+### Первый запуск
 
 1. Скачайте `FirmwareLoader.exe` из [релизов](https://github.com/SusokolovD/firmware-loader/releases) или [соберите программу](#сборка). Поместите её в доступный для записи каталог. В автономный EXE версии 0.10.0 встроены каталог контроллеров, декодер инструкций Capstone, libpng и zlib. Для работы с платой добавьте сборку OpenOCD в настройках или расположите её рядом с программой по путям из [config/catalog.json](config/catalog.json). Если у вас готовый комплект, переносите всю папку.
 2. Запустите `FirmwareLoader.exe`. В левом столбце создайте модуль и устройства кнопками с папкой и плюсом. Модуль служит для визуальной группировки.

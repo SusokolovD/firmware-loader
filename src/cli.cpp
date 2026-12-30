@@ -305,7 +305,7 @@ main (int argc, char** argv)
     }
     if (parser.isSet ("version"))
     {
-        return report (json, 0, QStringLiteral ("fwloader ") + FW_VERSION, {{"version", FW_VERSION}});
+        return report (json, 0, QStringLiteral ("fwloader ") + FW_VERSION, {{"version", FW_VERSION}, {"author", FW_AUTHOR}});
     }
     const auto commands = parser.positionalArguments ();
     const QString command = commands.value (0);

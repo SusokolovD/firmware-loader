@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Firmware Loader</string>
+    <string name="setup_probe">1. Для STM32F405 и ST-Link соедините GND, SWDIO, SWCLK и VTref по схеме платы. Подайте питание на плату.</string>
+    <string name="setup_otg">2. Подключите программатор к телефону через USB OTG с передачей данных. В «Проекте» проверьте МК, модель адаптера и интерфейс.</string>
+    <string name="setup_read">3. На вкладке «Прошивка» нажмите «Прочитать ID и Flash» и разрешите доступ к USB. Сверьте ID и первые 256 байт.</string>
+</resources>

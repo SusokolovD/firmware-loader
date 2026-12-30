@@ -688,7 +688,22 @@ editSettings (QWidget* parent, bool ru)
     tabs->addTab (UiKit::glyph ("settings"), "OpenOCD");
     tabs->addTab (UiKit::glyph ("usb"), ru ? "Программаторы" : "Probes");
     tabs->addTab (UiKit::glyph ("chip"), ru ? "Микроконтроллеры" : "Targets");
-    layout->addWidget (tabs);
+    auto* heading = new QHBoxLayout;
+    heading->addWidget (tabs);
+    heading->addStretch ();
+    auto* about = button (heading, ru ? "О программе" : "About");
+    about->setIcon (UiKit::glyph ("help"));
+    QObject::connect (about, &QPushButton::clicked, &dialog,
+                      [&dialog, ru]
+                      {
+                          const QString description = ru ? "Прошивка, работа с памятью и отладка микроконтроллеров Cortex-M через OpenOCD."
+                                                         : "Flash, inspect memory and debug Cortex-M devices with OpenOCD.";
+                          const QString author = ru ? "Автор" : "Author";
+                          QMessageBox::about (&dialog, ru ? "О программе" : "About Firmware Loader",
+                                              QStringLiteral ("<h3>Firmware Loader %1</h3><p>%2</p><p>%3 · <b>%4</b></p>")
+                                                  .arg (FW_VERSION, description, author, FW_AUTHOR));
+                      });
+    layout->addLayout (heading);
     auto* panels = new QHBoxLayout;
     layout->addLayout (panels, 1);
     auto* list = new QListWidget;

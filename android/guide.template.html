@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firmware Loader · Android · {{version}}</title>
+<link rel="icon" href="data:image/png;base64,{{icon}}">
+<style>
+:root {
+    --ink: #12283d;
+    --faint: #496476;
+    --brand: #006f68;
+    --line: #d3e2e8;
+    --page: #fff;
+    --paper: #f3f7f9;
+    --tint: #e5f7f4;
+    --warn: #a64c16;
+    --note: #fff7ed;
+}
+* { box-sizing: border-box }
+body {
+    color: var(--ink);
+    background: var(--paper);
+    font: 16px/1.63 "Segoe UI", Roboto, Arial, sans-serif;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.shell { max-width: 1370px; display: grid; grid-template-columns: 276px minmax(0, 1fr); margin: 0 auto }
+aside {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100vh;
+    overflow: auto;
+    font-size: .88rem;
+    padding: 26px 18px 54px;
+    scrollbar-width: thin;
+}
+.brand { display: flex; gap: 12px; align-items: center; margin: 0 0 20px; font-size: 1.15rem; font-weight: 650 }
+.brand img { width: 43px; height: 43px }
+.small { display: block; font-size: .81rem; color: var(--faint); font-weight: 500 }
+nav a {
+    display: block;
+    padding: 7px 10px;
+    color: var(--ink);
+    line-height: 1.35;
+    border-radius: 6px;
+    text-decoration: none;
+    border-left: 3px solid transparent;
+}
+nav .sub { font-size: .825rem; padding-left: 25px; color: var(--faint) }
+nav .chapter { margin-top: 15px; font-weight: 680 }
+nav a:hover, nav a.on { color: var(--brand); background: var(--tint); border-color: var(--brand) }
+summary { display: none; font-weight: 650; color: var(--brand); cursor: pointer }
+main { background: var(--page); padding: 44px clamp(22px, 5vw, 78px) 80px; min-width: 0; border-inline: 1px solid var(--line) }
+h1, h2, h3 { line-height: 1.18; letter-spacing: -.025em; scroll-margin-top: 25px; text-wrap: balance }
+h1 { margin: 0 0 .45em; font-size: clamp(2.2rem,4vw,3rem) }
+h1:not(:first-child) { margin-top: 72px; border-top: 5px solid var(--brand); padding-top: 36px }
+h1 + p { color: var(--faint) }
+h2 { margin: 55px 0 19px; font-size: clamp(1.48rem,3vw,2rem); padding-top: 24px; border-top: 1px solid var(--line) }
+h3 { margin: 36px 0 13px; font-size: 1.27rem }
+strong { font-weight: 640 }
+a { color: var(--brand); text-underline-offset: .18em }
+li { padding-left: 4px; margin: 8px 0 }
+li::marker { color: var(--brand); font-weight: 650 }
+ol,ul { padding-left: 1.5rem }
+blockquote { background: var(--note); border-left: 4px solid var(--warn); margin: 24px 0; padding: 14px 20px; font-size: .97rem }
+blockquote p { margin: 0 }
+blockquote strong { color: var(--warn) }
+table { margin: 22px 0; font-size: .93rem; border-spacing: 0; width: 100%; line-height: 1.5 }
+th,td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); padding: .8em .85em }
+th { background: var(--ink); color: var(--page); font-weight: 600 }
+td:first-child { font-weight: 600; width: 26% }
+tr:nth-child(even) td { background: var(--paper) }
+code,pre { font-family: "Cascadia Mono", Consolas, monospace; font-variant-ligatures: none }
+code { background: var(--tint); color: var(--brand); font-size: .9em; border-radius: 4px; padding: .1em .2em }
+pre { margin: 19px 0 24px; background: #0e2538; padding: 18px; border-radius: 10px; white-space: pre-wrap; line-height: 1.56 }
+pre code { color: #e6f8f6; background: none; padding: 0; font-size: .88rem }
+button { cursor: pointer; font: inherit }
+pre button { float: right; background: transparent; color: #63e3cc; padding: 3px 8px; border: 1px solid #375667;
+             font: 13px "Segoe UI", sans-serif; border-radius: 5px; margin: 0 0 6px 12px }
+.screens { display: grid; gap: 12px; grid-template-columns: repeat(5, minmax(0,1fr)); margin: 22px 0 }
+.screens img { width: 100%; display: block; border-radius: 10px; border: 1px solid var(--line); cursor: zoom-in }
+.screens img:focus, .screens img:hover { outline: 2px solid var(--brand); outline-offset: 3px }
+dialog { background: transparent; border: 0; padding: 0; max-height: 96vh; max-width: 98vw; color: white; text-align: center }
+dialog::backdrop { background: rgba(4,17,31,.90) }
+dialog img { max-height: 85vh; max-width: 94vw; border-radius: 14px; cursor: zoom-out; display: block }
+dialog button { margin: 8px auto 0; padding: 5px 16px; background: transparent; color: #51e4c9; border: none }
+footer { margin-top: 50px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--faint); font-size: .88rem }
+footer a { float: right }
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ink: #e9f2f7; --faint: #aec4d5; --line: #2a4357; --paper: #0a1927;
+        --page: #112335; --brand: #5de8d1; --tint: #173c44; --warn: #ffca90; --note: #352c26;
+    }
+    pre { background: #081521 }
+}
+@media (max-width: 920px) {
+    .shell { display: block }
+    aside { position: static; max-height: none; padding: 16px 21px }
+    .brand { display: none }
+    summary { display: list-item }
+    main { padding: 28px clamp(15px,5vw,45px); border: none }
+    .screens { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}
+@media (max-width: 560px) {
+    body { font-size: 15px }
+    .screens { grid-template-columns: repeat(2,minmax(0,1fr)) }
+    table { display: block; overflow: auto }
+    td,th { min-width: 120px; padding: .65em .55em }
+    tbody td:last-child { min-width: 182px }
+    blockquote { padding: 12px 14px }
+}
+@media print {
+    .shell { display: block }
+    aside, button, dialog, footer a { display: none }
+    body, main, pre, code, pre code, th, td, blockquote { background: white; color: black }
+    body { font-size: 10pt }
+    main { padding: 0; border: none }
+    h2,h3 { break-after: avoid }
+    h1:not(:first-child) { break-before: page; margin-top: 0 }
+    .screens { grid-template-columns: repeat(5,minmax(0,1fr)) }
+    tr,pre,.screens { break-inside: avoid }
+}
+</style>
+</head>
+<body id="top">
+<div class="shell">
+<aside>
+<div class="brand">
+<img src="data:image/png;base64,{{icon}}" alt="">
+<div>Firmware Loader<span class="small">Android · {{version}}</span></div>
+</div>
+<details open id="toc">
+<summary>Содержание руководства</summary>
+<nav aria-label="Содержание">
+{{nav}}
+</nav>
+</details>
+</aside>
+<main>
+{{content}}
+<footer><a href="#top">Наверх ↑</a>Firmware Loader · Android {{version}} · SusokolovD</footer>
+</main>
+</div>
+<dialog id="shot"><img alt=""><button type="button">Закрыть</button></dialog>
+<script>
+const toc = document.getElementById("toc");
+const mobile = window.matchMedia("(max-width: 920px)");
+const updateMenu = () => { toc.open = !mobile.matches; };
+updateMenu();
+mobile.addEventListener("change", updateMenu);
+const links = [...document.querySelectorAll("nav a")];
+const sections = links.map(a => document.getElementById(a.hash.slice(1)));
+let active = -1;
+function markSection() {
+    let index = 0;
+    sections.forEach((section, i) => { if (section.getBoundingClientRect().top <= 90) index = i; });
+    if (active === index) return;
+    if (active >= 0) links[active].classList.remove("on");
+    links[index].classList.add("on");
+    active = index;
+    if (!mobile.matches) {
+        const bounds = links[index].getBoundingClientRect();
+        const aside = document.querySelector("aside");
+        if (bounds.top < 0 || bounds.bottom > innerHeight) aside.scrollTop += bounds.top - innerHeight / 3;
+    }
+}
+window.addEventListener("scroll", markSection, {passive: true});
+markSection();
+document.querySelectorAll("pre code.language-powershell").forEach(code => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Скопировать";
+    button.onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(code.textContent.trimEnd());
+            button.textContent = "Скопировано";
+        }
+        catch {
+            const range = document.createRange();
+            range.selectNodeContents(code);
+            const selection = getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            button.textContent = "Выделено";
+        }
+        setTimeout(() => {button.textContent = "Скопировать";}, 2200);
+    };
+    code.parentElement.prepend(button);
+});
+const shot = document.getElementById("shot");
+if (shot.showModal) {
+    shot.onclick = () => shot.close();
+    document.querySelectorAll(".screens img").forEach(img => {
+        img.tabIndex = 0;
+        img.setAttribute("role","button");
+        img.onclick = () => {
+            shot.querySelector("img").src = img.src;
+            shot.querySelector("img").alt = img.alt;
+            shot.showModal();
+        };
+        img.onkeydown = event => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                img.click();
+            }
+        };
+    });
+}
+</script>
+</body>
+</html>

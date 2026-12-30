@@ -12,6 +12,7 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "FileDescription", "Firmware Loader\0"
+            VALUE "Comments", "Author: @FW_AUTHOR@\0"
             VALUE "FileVersion", "@PROJECT_VERSION@\0"
             VALUE "ProductName", "Firmware Loader\0"
             VALUE "ProductVersion", "@PROJECT_VERSION@\0"

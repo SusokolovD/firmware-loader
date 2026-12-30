@@ -68,6 +68,10 @@ namespace UiKit
             {"check", "M4 13l5 5L20 6"},
             {"link", "M2 13h5l3-9 4 16 3-8h5"},
             {"play", "M6 4l14 8-14 8z"},
+            {"pause", "M8 5v14M16 5v14"},
+            {"step", "M4 5l11 7-11 7zM19 5v14"},
+            {"expand", "M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"},
+            {"collapse", "M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"},
             {"moon", "M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10z"},
             {"sun", "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"},
             {"settings", "M3 6h7m4 0h7M3 12h12m4 0h2M3 18h3m4 0h11M10 4h4v4h-4zM15 10h4v4h-4zM6 16h4v4H6z"},
@@ -222,6 +226,12 @@ QTabWidget::pane {border:0;border-top:1px solid @line;}
 QTabBar::tab {padding:10px 12px;margin-right:8px;font-weight:600;color:@mute;border-bottom:2px solid transparent;}
 QTabBar::tab:selected {border-bottom:2px solid @accent;color:@accent;}
 QTabBar::tab:hover {color:@accent;}
+QTabBar#debugBar::tab {padding:7px 8px;margin-right:2px;font-size:13px;}
+QPushButton#debugFocus {padding:0 7px;border-color:transparent;background:@soft;}
+QPushButton#debugFocus:hover {background:@pale;color:@accent;}
+QPushButton#debugAttach {background:#007e70;border-color:#007e70;color:white;}
+QPushButton#debugAttach:hover {background:#006c5f;}
+QPushButton#debugAttach:disabled {background:@soft;border-color:@line;color:@mute;}
 QFrame#drop {border:1px dashed @edge;border-radius:7px;background:@soft;}
 QFrame#drop:hover {border-color:@accent;}
 QHeaderView::section {background:@soft;color:@mute;border:0;border-bottom:1px solid @line;padding:4px;font-size:12px;font-weight:600;}

@@ -1,13 +1,14 @@
 /*!
  * \file mapeditor.h
  * \brief Редактор физических секторов Flash и отображаемых страниц ОЗУ.
- * \version 0.9.0
- * \date 2026-12-29
+ * \version 0.10.0
+ * \date 2026-12-30
  */
 
 #pragma once
 
 #include <QJsonObject>
+#include <QStringList>
 
 class QWidget;
 
@@ -25,7 +26,8 @@ withMemoryMap (QJsonObject target, const QJsonObject& map);
  * \param parent Окно настроек или импорта профиля.
  * \param target Профиль с текущей картой.
  * \param ru Выбор русского языка.
+ * \param scriptDirs Дополнительные каталоги CFG из ещё не сохранённых настроек.
  * \return Только поля проверенной карты либо пустой объект при отмене.
  */
 QJsonObject
-editMemoryMap (QWidget* parent, const QJsonObject& target, bool ru);
+editMemoryMap (QWidget* parent, const QJsonObject& target, bool ru, const QStringList& scriptDirs = {});

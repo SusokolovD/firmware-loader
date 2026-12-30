@@ -1,8 +1,8 @@
 /*!
  * \file runner.cpp
  * \brief Запуск OpenOCD и контроль этапов обращения к целевой плате.
- * \version 0.9.0
- * \date 2026-12-29
+ * \version 0.10.0
+ * \date 2026-12-30
  */
 #include "core.h"
 #include "image.h"
@@ -144,15 +144,13 @@ if {!$matched} {error {FPGA IDCODE mismatch}})";
 }
 
 /*!
- * \brief Готовит аргументы OpenOCD без запуска командной оболочки.
+ * \brief Готовит настройки портов, программатора и МК.
  * \param job Настройки сеанса и конфигурации.
- * \param image Проверенный образ для записи.
- * \param memory Проверенный запрос расширенного режима.
- * \param mark Метка текущего сеанса.
- * \return Аргументы процесса, включая отдельный сценарий с контролем ошибок.
+ * \param port Ноль для отключения Tcl или порт длительного сеанса.
+ * \return Общие аргументы OpenOCD.
  */
 static QStringList
-arguments (const QJsonObject& job, const FirmwareImage& image, const MemoryOperation& memory, const QString& mark)
+connectionArguments (const QJsonObject& job, quint16 port)
 {
     const bool legacy = job["legacy"].toBool ();
     const bool fp = job["flashPro"].toBool ();
@@ -162,7 +160,8 @@ arguments (const QJsonObject& job, const FirmwareImage& image, const MemoryOpera
     const QString serial = job["serial"].toString ();
     const QString server = QDir::fromNativeSeparators (job["fpServer"].toString ());
     const bool modern = !legacy && (job["engine"] == "xpack" || job["engine"] == "espressif");
-    const QString ports = modern ? "gdb port disabled; telnet port disabled; tcl port disabled" : "gdb_port disabled; telnet_port disabled; tcl_port disabled";
+    QString ports = modern ? "gdb port disabled; telnet port disabled; tcl port " : "gdb_port disabled; telnet_port disabled; tcl_port ";
+    ports += port ? QString::number (port) + "; bindto 127.0.0.1" : QString ("disabled");
     QStringList args {"-s", job["scripts"].toString (), "-c", ports};
     if (job["microsemi"].toBool () || fp)
     {
@@ -184,6 +183,12 @@ arguments (const QJsonObject& job, const FirmwareImage& image, const MemoryOpera
     {
         args << "-f" << targetCfg;
     }
+    /* В комплектных CFG STM32 обработчик examine-end изменяет DBGMCU и остановку watchdog. */
+    if (modern && (targetCfg == "target/stm32f4x.cfg" || targetCfg == "target/stm32f1x.cfg") &&
+        (job["action"] == "debug" || job["action"] == "board-map" || job["action"] == "check" || job["action"] == "scan"))
+    {
+        args << "-c" << "[target current] configure -event examine-end {}";
+    }
     const QString setSpeed = (legacy ? "adapter_khz " : "adapter speed ") + speed;
     args << "-c" << setSpeed;
     if (bus == "jtag" && !job["hla"].toBool ())
@@ -191,9 +196,46 @@ arguments (const QJsonObject& job, const FirmwareImage& image, const MemoryOpera
         /* Не использовать стандартную попытку сброса платы при ошибке обнаружения TAP. */
         args << "-c" << "proc jtag_init {} {jtag arp_init}";
     }
+    return args;
+}
+
+QStringList
+debugArguments (const QJsonObject& job, quint16 port, const QString& marker)
+{
+    if (!port || !validSession (job) || job["action"] != "debug" || !QRegularExpression ("^[a-zA-Z0-9_]+$").match (marker).hasMatch ())
+    {
+        return {};
+    }
+    auto args = connectionArguments (job, port);
+    QStringList steps {"init", "poll"};
+    steps << identify (job);
+    const auto script = "if {[catch {\n" + steps.join ('\n') + "\n} fl_error]} {echo %MARK%ERROR=$fl_error; shutdown error} else {echo {%MARK%READY}}";
+    args << "-c" << QString (script).replace ("%MARK%", marker);
+    return args;
+}
+
+/*!
+ * \brief Готовит аргументы OpenOCD без запуска командной оболочки.
+ * \param job Настройки сеанса и конфигурации.
+ * \param image Проверенный образ для записи.
+ * \param memory Проверенный запрос расширенного режима.
+ * \param mark Метка текущего сеанса.
+ * \return Аргументы процесса, включая отдельный сценарий с контролем ошибок.
+ */
+static QStringList
+arguments (const QJsonObject& job, const FirmwareImage& image, const MemoryOperation& memory, const QString& mark)
+{
+    auto args = connectionArguments (job, 0);
+    const QString setSpeed = (job["legacy"].toBool () ? "adapter_khz " : "adapter speed ") + QString::number (job["speed"].toInt ());
     QStringList steps {"echo {%MARK%connect}", "init"};
     steps << identify (job);
-    if (job["action"] == "flash")
+    if (job["action"] == "board-map")
+    {
+        /* Драйвер может дублировать диагностику до возврата capture. Разбираем только явный ответ банка. */
+        steps << (job["legacy"].toBool () ? "set desc [capture {flash info 0}]" : "set desc [capture {flash info 0 sectors}]") << "echo {%MARK%map_begin}"
+              << "echo $desc" << "echo {%MARK%map_end}";
+    }
+    else if (job["action"] == "flash")
     {
         const QString input = image.name + (image.offset.isEmpty () ? " 0 ihex" : " " + image.offset + " bin");
         const QString write = job["microsemi"].toBool () ? "flash write_image " : "flash write_image erase ";
@@ -220,6 +262,8 @@ struct Session
     QString detected; /*!< Прочитанный идентификатор устройства или ядра. */
     QString uid; /*!< Серийный номер подключённого контроллера. */
     QString reason; /*!< Подробности сообщения об ошибке. */
+    QString flashInfo; /*!< Строки геометрии банка между метками текущей сессии. */
+    bool mapComplete = false; /*!< Принята одна полная пара меток геометрии. */
     QMap<int, QString> chain; /*!< Имена TAP в порядке позиций из таблицы scan_chain. */
     QStringList discovered; /*!< Порядок первого обнаружения TAP при инициализации. */
     QHash<QString, QString> idcodes; /*!< Прочитанные IDCODE по именам TAP. */
@@ -310,11 +354,32 @@ Session::read (const QByteArray& data, const LogSink& log)
             }
             else
             {
+                if (value == "map_begin")
+                {
+                    skipped |= stage != "connect" || detected.isEmpty () || mapComplete;
+                }
+                else if (value == "map_end")
+                {
+                    mapComplete = stage == "map_begin" && !flashInfo.isEmpty ();
+                    skipped |= !mapComplete;
+                }
                 stage = value;
             }
         }
         else if (!line.isEmpty ())
         {
+            if (stage == "map_begin" && !skipped)
+            {
+                if (flashInfo.size () + line.size () > 4 * 1024 * 1024)
+                {
+                    skipped = true;
+                    reason = "Flash bank report exceeds 4 MiB";
+                }
+                else
+                {
+                    flashInfo += line + '\n';
+                }
+            }
             if (stage == "connect" && line.contains ("only supports deprecated HLA", Qt::CaseInsensitive))
             {
                 requiresHla = true;
@@ -384,7 +449,7 @@ executeOpenOcd (const QJsonObject& job, const LogSink& log, const std::atomic_bo
         out["uid"] = state.uid;
         return out;
     };
-    if (!validSession (job) || (!advanced && action != "scan" && action != "check" && action != "flash"))
+    if (!validSession (job) || (!advanced && action != "scan" && action != "check" && action != "flash" && action != "board-map"))
     {
         return result ("config", ru ? "Проверьте параметры адаптера, транспорта и МК." : "Check adapter, transport and target settings.");
     }
@@ -488,6 +553,23 @@ executeOpenOcd (const QJsonObject& job, const LogSink& log, const std::atomic_bo
     {
         const QString reason = state.reason.isEmpty () ? (ru ? "Нет подтверждения операции." : "Missing confirmation.") : state.reason;
         return result (state.stage == "ok" ? "failed" : state.stage, "OpenOCD [" + state.stage + "] " + reason);
+    }
+    if (action == "board-map")
+    {
+        bool valid = false;
+        const auto id = state.detected.toUInt (&valid, 16);
+        const auto expected = job["chipId"].toString ();
+        if (!valid || !id || id == 0xffffffffu || (!expected.isEmpty () && id != expected.toUInt (nullptr, 16)))
+        {
+            return result ("connect", ru ? "Не подтверждён идентификатор МК." : "Target ID was not confirmed.");
+        }
+        if (!state.mapComplete)
+        {
+            return result ("board-map", ru ? "Неполный ответ с геометрией Flash." : "Incomplete Flash bank report.");
+        }
+        auto out = result ("ok", ru ? "Получен отчёт Flash банка 0." : "Received the bank 0 Flash report.");
+        out["flashInfo"] = state.flashInfo;
+        return out;
     }
     if (!job["uidAddress"].toString ().isEmpty () &&
         (state.uid.size () != 24 || (!job["expectedUid"].toString ().isEmpty () && state.uid != job["expectedUid"].toString ().toLower ())))

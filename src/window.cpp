@@ -6,6 +6,7 @@
  */
 
 #include "window.h"
+#include "debugpane.h"
 #include "core.h"
 #include "guide.h"
 #include "memorypane.h"
@@ -67,7 +68,8 @@ LoaderWindow::createUi ()
     auto* columns = new QSplitter (Qt::Horizontal);
     columns->setChildrenCollapsible (false);
     columns->setHandleWidth (1);
-    columns->addWidget (sidebar ());
+    navigation = sidebar ();
+    columns->addWidget (navigation);
     auto* sections = new QSplitter (Qt::Vertical);
     sections->setChildrenCollapsible (false);
     sections->setHandleWidth (1);
@@ -114,6 +116,8 @@ LoaderWindow::toolbar ()
     auto* theme = button ({}, night ? "sun" : "moon", "tool");
     theme->setToolTip (txt ("Сменить тему", "Switch theme"));
     auto* help = button ({}, "help", "tool");
+    help->setProperty ("duringDebug", true);
+    save->setProperty ("duringDebug", true);
     help->setToolTip (txt ("Справка и драйверы", "Help and drivers"));
     auto* config = button (txt ("Настройки", "Settings"), "settings", "flat");
     for (auto* control : {language, theme, help, config})
@@ -313,10 +317,15 @@ LoaderWindow::workspace ()
     status->setSizePolicy (QSizePolicy::Maximum, QSizePolicy::Preferred);
     status->setMaximumWidth (360);
     scan = button (txt ("Сканировать", "Scan"), "scan");
+    focusDebug = button (txt ("Развернуть", "Expand"), "expand", "flat");
+    focusDebug->setObjectName ("debugFocus");
+    focusDebug->setCheckable (true);
+    focusDebug->hide ();
     header->addWidget (title, 1);
     header->addWidget (status);
     header->addSpacing (10);
     header->addWidget (scan);
+    header->addWidget (focusDebug);
     layout->addLayout (header);
     controls = new QWidget;
     auto* form = new QGridLayout (controls);
@@ -376,6 +385,12 @@ LoaderWindow::workspace ()
     memory = new MemoryPane;
     memory->launch = [this] (QJsonObject job) { start (job); };
     tabs->addTab (memory, glyph ("ram"), txt ("Память · расширенный режим", "Memory · advanced"));
+    auto* debugPage = new QWidget;
+    debugLayout = new QVBoxLayout (debugPage);
+    debugLayout->setContentsMargins (0, 0, 0, 0);
+    tabs->addTab (debugPage, glyph ("link"), txt ("Отладка", "Debug"));
+    connect (tabs, &QTabWidget::currentChanged, this, [this] { debugView (); });
+    connect (focusDebug, &QPushButton::toggled, this, [this] { debugView (); });
     layout->addWidget (tabs, 1);
     connect (scan, &QPushButton::clicked, this,
              [this]
@@ -423,6 +438,7 @@ LoaderWindow::workspace ()
                  }
                  const auto profile = byId (profiles["targets"].toArray (), target->currentData ().toString ());
                  item["target"] = target->currentData ().toString ();
+                 item.remove ("debug");
                  item["address"] = profile["base"];
                  item.remove ("writableSize");
                  const auto allowed = profile["probes"].toArray ();
@@ -640,6 +656,7 @@ LoaderWindow::refreshUi ()
     const QString id = current ()["id"].toString ();
     const bool modified = dirty;
     const int mode = tabs->currentIndex ();
+    debug = nullptr;
     active = nullptr;
     auto* previous = takeCentralWidget ();
     previous->hide ();
@@ -656,6 +673,12 @@ LoaderWindow::refreshUi ()
 void
 LoaderWindow::closeEvent (QCloseEvent* event)
 {
+    if (debugging ())
+    {
+        event->ignore ();
+        record (txt ("Отключите отладчик перед выходом.", "Detach the debugger before exiting."));
+        return;
+    }
     if (!tasks.isEmpty () || !batch.isEmpty ())
     {
         event->ignore ();
@@ -682,7 +705,8 @@ LoaderWindow::dragEnterEvent (QDragEnterEvent* event)
     if (active && tabs->isEnabled () && event->mimeData ()->urls ().size () == 1)
     {
         const auto file = event->mimeData ()->urls ().first ().toLocalFile ();
-        if (QStringList {"bin", "hex"}.contains (QFileInfo (file).suffix ().toLower ()))
+        const auto suffix = QFileInfo (file).suffix ().toLower ();
+        if ((!debugging () && QStringList {"bin", "hex"}.contains (suffix)) || (tabs->isTabEnabled (2) && QStringList {"elf", "axf", "out"}.contains (suffix)))
         {
             event->acceptProposedAction ();
         }
@@ -691,10 +715,24 @@ LoaderWindow::dragEnterEvent (QDragEnterEvent* event)
 void
 LoaderWindow::dropEvent (QDropEvent* event)
 {
-    if (active && tabs->isEnabled () && event->mimeData ()->hasUrls ())
+    if (active && tabs->isEnabled () && event->mimeData ()->urls ().size () == 1)
     {
-        tabs->setCurrentIndex (0);
-        updateFile (event->mimeData ()->urls ().first ().toLocalFile ());
+        const auto file = event->mimeData ()->urls ().first ().toLocalFile ();
+        const auto suffix = QFileInfo (file).suffix ().toLower ();
+        if (tabs->isTabEnabled (2) && QStringList {"elf", "axf", "out"}.contains (suffix))
+        {
+            tabs->setCurrentIndex (2);
+            debug->openElf (file);
+        }
+        else if (!debugging () && QStringList {"bin", "hex"}.contains (suffix))
+        {
+            tabs->setCurrentIndex (0);
+            updateFile (file);
+        }
+        else
+        {
+            return;
+        }
         event->acceptProposedAction ();
     }
 }

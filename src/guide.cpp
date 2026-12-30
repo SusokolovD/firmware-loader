@@ -1,8 +1,8 @@
 /*!
  * \file guide.cpp
- * \brief Работа с памятью, выбор драйверов и настройка интерфейса программатора.
- * \version 0.9.0
- * \date 2026-12-29
+ * \brief Память, отладка, выбор драйверов и настройка интерфейса программатора.
+ * \version 0.10.0
+ * \date 2026-12-30
  */
 #include "guide.h"
 #include "desk.h"
@@ -20,6 +20,7 @@
 enum class Figure
 {
     Sector, /*!< Сохранение неизменяемой части сектора. */
+    Search, /*!< Поиск переменной по двум снимкам ОЗУ. */
     Adapter, /*!< Идентификаторы USB в диспетчере устройств. */
     Menu, /*!< Выбор драйвера через контекстное меню. */
     Recovery /*!< Переход через среду восстановления Windows. */
@@ -77,6 +78,31 @@ illustration (Figure figure, bool ru)
             text ({164, 95, 140, 32}, "0x08001000", accent, true);
             text ({312, 95, 140, 32}, "0x08002000", mute);
             text ({516, 95, 102, 32}, "0x08004000", mute);
+            break;
+        }
+        case Figure::Search:
+        {
+            text ({16, 5, 588, 28}, ru ? "Поиск ОЗУ   /   Пример для uint16" : "RAM search   /   Example for uint16", ink, true);
+            const QStringList actions = ru ? QStringList {"Новый поиск", "Сузить", "В наблюдение"} : QStringList {"New search", "Narrow", "Add watch"};
+            const QStringList matches = ru ? QStringList {"12 совпадений", "1 совпадение", "0x20000120"} : QStringList {"12 matches", "1 match", "0x20000120"};
+            for (int i = 0; i < 3; ++i)
+            {
+                const int x = 16 + 207 * i;
+                box ({x, 38, 174, 94}, i == 2 ? highlight : panel);
+                text ({x, 41, 174, 26}, actions.at (i), ink, true, true);
+                if (i < 2)
+                {
+                    text ({x, 68, 174, 27}, (ru ? "Равно " : "Equal ") + QString::number (25 + i * 2), accent, true, true);
+                    text ({x + 174, 68, 33, 27}, "→", mute, true, true);
+                }
+                else
+                {
+                    painter.setPen (QPen (accent, 2));
+                    const QPolygon line {{x + 20, 86}, {x + 47, 86}, {x + 71, 72}, {x + 103, 72}, {x + 127, 81}, {x + 154, 81}};
+                    painter.drawPolyline (line);
+                }
+                text ({x, 98, 174, 26}, matches.at (i), mute, false, true);
+            }
             break;
         }
         case Figure::Adapter:
@@ -229,6 +255,118 @@ Reading peripheral registers can clear flags or remove data from a queue.</p>)";
 }
 
 /*!
+ * \brief Объясняет подключение без ELF, поиск переменных и перехват исключений.
+ * \param ru Выбор языка текста.
+ * \return Содержание раздела отладки.
+ */
+static QString
+debugGuide (bool ru)
+{
+    return ru ? R"(<h2>Отладка Cortex-M</h2>
+<p>Выберите плату, программатор, SWD или JTAG и откройте <b>Отладка → Подключить</b>.
+Firmware Loader запускает OpenOCD и проверяет МК без команды сброса. Образ прошивки не требуется.
+Возможность чтения на работающем ядре зависит от МК, программатора и сборки OpenOCD.</p>
+<h3>Символы ELF и сверка прошивки</h3>
+<p>Перетащите ELF на окно или выберите <b>ELF → Открыть ELF</b>. Символы берутся из ARM ELF32 той же сборки.
+Двойной щелчок по функции на остановленном ядре открывает инструкции. Для переменной выберите тип в наблюдении.
+Кнопка <b>Сверить с платой</b> сравнивает загружаемые байты по физическим адресам Flash без стирания, записи и сброса.
+Знак «?» означает, что полное совпадение не подтверждено. «!» требует проверки файла или версии прошивки.
+При расхождении символы ELF отключаются. Привязка сохраняется отдельно для каждой платы.</p>
+<h3>Заполнение карты контроллера</h3>
+<p>В настройках микроконтроллера откройте <b>Карта памяти → Из CFG</b> или <b>С платы</b>.
+Сверьте предложенные адреса и сектора и перенесите данные в редактор. Команда «С платы» запускает OpenOCD с выбранным CFG.
+Используйте доверенные скрипты. Неизвестные участки ОЗУ уточните по документации микроконтроллера.</p>
+<p class='warning'>Остановка ядра меняет работу устройства. Сначала убедитесь, что остановка допустима.
+Если плата должна продолжать выполнение после отладки, нажмите <b>Пуск</b>, затем <b>Отключить</b>.
+Снятие аппаратных точек может кратковременно остановить ядро.</p>
+<h3>Как найти переменную, если известны только её значения</h3>
+<p>В разделе <b>Поиск ОЗУ</b> выберите банк, диапазон до 1 МиБ и тип данных.
+Если тип неизвестен, оставьте <b>Все типы</b>. На схеме показан пример с условными адресом и числом совпадений.</p>
+@figure
+<p>При показании 25 выберите <b>Равно</b>, введите 25 и нажмите <b>Новый поиск</b>.
+Когда показание изменится на 27, введите 27 и нажмите <b>Сузить</b>. Повторяйте с новыми значениями.
+Если известно только направление изменения, выберите <b>Все значения</b>, а на следующем шаге <b>Возросло</b> или <b>Уменьшилось</b>.</p>
+<p>Выберите строку и нажмите <b>В наблюдение</b>. На вкладке <b>Наблюдение</b> включите <b>Опрос</b> и выберите переменную для графика.
+Адрес также можно ввести вручную или загрузить символы из <b>MAP</b> той же сборки прошивки. Выберите тип самостоятельно.
+Кнопка <b>CSV</b> сохраняет до 4096 последних отсчётов каждой переменной.</p>
+<p>Настройте условие и нажмите <b>Применить</b>. Флажок <b>Остановить ядро</b> запрашивает остановку при срабатывании на очередном отсчёте.
+Краткий импульс между чтениями может остаться незамеченным. Чтобы поймать саму запись процессора в ОЗУ, нажмите <b>Пауза</b>,
+выберите выровненный адрес, нажмите <b>Точка записи</b> и затем <b>Пуск</b>.</p>
+<h3>Инструкции, стек и HardFault</h3>
+<p>На Cortex-M3 и M4 откройте <b>Диагностика</b>, чтобы проверить активное исключение и флаги SCB без остановки.
+Снимок обновляется при подключении, открытии раздела и по кнопке <b>Обновить</b>.
+Флаги прошлых ошибок могут сохраняться. Текущий обработчик показывает поле VECTACTIVE.</p>
+<p>В комплектных профилях STM32F1/F4 с xPack и Espressif подключение отладчика не включает заморозку watchdog.
+Учитывайте риск сброса платы при остановке ядра. При валидном кадре программа проверяет, совпадает ли адрес прямого вызова BL перед возвратом с PC.</p>
+<p>Нажмите <b>Пауза</b> и откройте <b>Ядро</b>. Двойной щелчок по инструкции устанавливает или снимает аппаратную точку.
+<b>Шаг</b> выполняет одну инструкцию. <b>Сброс</b> после подтверждения перезапускает МК с остановкой.
+Фильтр <b>Возвраты</b> показывает возможные адреса возврата в стеке. Обычные данные могут выглядеть как адреса.</p>
+<p>Чтобы поймать повторяющийся сбой, на остановленном ядре выберите <b>Точки → Перехват HardFault</b> и нажмите <b>Пуск</b>.
+При остановке откройте <b>Диагностика</b>. Сверьте причину, сохранённый PC и достоверность кадра исключения.
+При отложенной ошибке шины сохранённый PC может указывать за пределы вызвавшей сбой инструкции.</p>
+<p>На старых ST-Link с HLA перехват занимает аппаратную точку на входе в обработчик. Если несколько исключений используют
+один обработчик, проверьте активное исключение. После переноса таблицы векторов установите перехват заново.</p>
+<h3>Периферия и сравнение плат</h3>
+<p>На STM32F405 и F407 откройте <b>Периферия</b> и нажмите <b>Обновить</b>. Для расчёта частот от HSE укажите частоту генератора платы в Гц.
+Для своего МК нажмите <b>Открыть SVD</b>. Проверьте по документации, какие регистры допустимо читать, и добавьте их через <b>В опрос</b>.</p>
+<p class='warning'>Чтение некоторых регистров сбрасывает флаги или извлекает данные из FIFO. Перед изменением регистра,
+поля или значения ОЗУ остановите ядро и проверьте адрес и значение в окне подтверждения.</p>
+<p>В разделе <b>Сравнение</b> выберите источником эталона эту плату или другую плату той же модели на отдельном программаторе.
+При необходимости включите <b>SHA-256 Flash</b> для обоих снимков. Нажмите <b>Снять эталон</b>, затем <b>Сравнить</b>.
+Снимите отметки у меняющихся полей и включите <b>Только различия</b>. После отключения сохраните проект вместе с эталоном.</p>)"
+              : R"(<h2>Debugging Cortex-M</h2>
+<p>Select the board, probe and SWD or JTAG, then choose <b>Debug → Attach</b>.
+Firmware Loader starts OpenOCD and checks the target without issuing a reset command. No firmware image is required.
+Reading memory while the core runs depends on the target, probe and OpenOCD build.</p>
+<h3>ELF symbols and firmware verification</h3>
+<p>Drop an ARM ELF32 file from the same build or use <b>ELF → Open ELF</b>. Double-click a function while halted to open its code,
+or a variable to choose a watch type. <b>Compare with board</b> reads the loadable bytes at their physical flash addresses.
+The check never writes, erases or resets. A question mark means the full image has not been verified. An exclamation mark
+indicates a problem with the file or a mismatch. Mismatched symbols are disabled. The project saves the file reference per board.</p>
+<h3>Memory map import</h3>
+<p>In the target settings use <b>Memory map → From CFG</b> or <b>From board</b>. Review the addresses and sectors before
+applying them to the editor. Board detection runs OpenOCD with the selected configuration. Only use trusted scripts.
+Check the device documentation for missing RAM regions.</p>
+<p class='warning'>Halting the core changes device behavior. Check that it is safe to pause.
+To leave the application running, click <b>Run</b> before <b>Detach</b>. Removing hardware breakpoints can briefly halt the core.</p>
+<h3>Finding a variable by its values</h3>
+<p>In <b>RAM search</b>, choose a RAM bank, a range up to 1 MiB and a data type.
+Choose <b>All types</b> if the type is unknown. The address and match counts below are examples.</p>
+@figure
+<p>When the device displays 25, choose <b>Equal</b>, enter 25 and click <b>New search</b>.
+When the reading changes to 27, enter 27 and click <b>Narrow</b>. Repeat as the reading changes.
+If you only know the direction of change, start with <b>Any value</b> and then use <b>Increased</b> or <b>Decreased</b>.</p>
+<p>Select a result and click <b>Add watch</b>. In <b>Watch</b>, enable <b>Poll</b> and select a variable to plot.
+You can also enter an address or load <b>MAP</b> symbols from the matching firmware build. Select the data type yourself.
+Click <b>CSV</b> to save up to 4096 recent samples per variable.</p>
+<p>Choose a condition and click <b>Apply</b>. <b>Halt core</b> requests a halt when a sample triggers the condition.
+Polling can miss short changes. To catch a CPU write to RAM, click <b>Halt</b>, select an aligned address,
+click <b>Watchpoint</b> and then <b>Run</b>.</p>
+<h3>Instructions, stack and HardFault</h3>
+<p>On Cortex-M3 and M4, open <b>Faults</b> to check the current exception and SCB flags without halting.
+The snapshot updates on attach, when you open this page or click <b>Refresh</b>.
+Flags may persist after previous faults. VECTACTIVE identifies the current handler.</p>
+<p>For bundled STM32F1/F4 profiles on xPack and Espressif, attaching does not enable watchdog freeze.
+The watchdog may reset the board when halted. For a valid frame the debugger checks whether a direct BL before the return address targets the stacked PC.</p>
+<p>Click <b>Halt</b> and open <b>Core</b>. Double-click an instruction to toggle a hardware breakpoint.
+<b>Step</b> executes a single instruction. <b>Reset</b> asks for confirmation, resets the MCU and halts the core.
+The <b>Returns</b> filter shows possible return addresses on the stack. Ordinary data can look like addresses.</p>
+<p>To catch a recurring crash, halt the core, enable <b>Breakpoints → Catch HardFault</b> and click <b>Run</b>.
+When the core stops, open <b>Faults</b>. Check the fault flags, stacked PC and exception frame confidence.
+With an imprecise bus fault, the stacked PC may point beyond the failing instruction.</p>
+<p>On older ST-Link probes using HLA, this uses a hardware breakpoint at the handler entry.
+Check the active exception if several exceptions share one handler. Reapply the breakpoint if the vector table moves.</p>
+<h3>Peripherals and board comparison</h3>
+<p>On STM32F405 and F407, open <b>Peripherals</b> and click <b>Refresh</b>. Enter the board oscillator frequency in Hz for HSE-based clocks.
+For a custom MCU, click <b>Open SVD</b>. Check the reference manual before adding registers to periodic reads with <b>Watch</b>.</p>
+<p class='warning'>Reading some registers clears flags or removes data from a FIFO. Before changing a register, field or RAM value,
+halt the core and check the address and value in the confirmation dialog.</p>
+<p>In <b>Compare</b>, use the current board or another board of the same model on a separate probe as the reference.
+Optionally enable <b>SHA-256 Flash</b> for both snapshots. Click <b>Set reference</b> and then <b>Compare</b>.
+Uncheck fields that change during normal operation and select <b>Differences only</b>. Detach and save the project to keep the reference.</p>)";
+}
+
+/*!
  * \brief Описывает выбор драйвера с учётом модели адаптера.
  * \param ru Выбор языка текста.
  * \return Содержание раздела.
@@ -365,6 +503,18 @@ contact the vendor. Keep Secure Boot and permanent signature enforcement enabled
 void
 showGuide (QWidget* parent, bool ru)
 {
+    auto* modes = parent ? parent->findChild<QTabWidget*> ("modes") : nullptr;
+    const bool debugging = modes && modes->currentWidget () && modes->currentWidget ()->findChild<QTabWidget*> ("debugTools");
+    const auto selectDebug = [debugging] (QTabWidget* topics)
+    {
+        if (debugging && topics)
+        {
+            if (auto* page = topics->findChild<QTextBrowser*> ("debugGuide"))
+            {
+                topics->setCurrentWidget (page);
+            }
+        }
+    };
     if (parent)
     {
         auto* current = parent->findChild<QDialog*> ("loaderGuide", Qt::FindDirectChildrenOnly);
@@ -372,6 +522,7 @@ showGuide (QWidget* parent, bool ru)
         {
             if (current->property ("ru").toBool () == ru && current->property ("night").toBool () == UiKit::night)
             {
+                selectDebug (current->findChild<QTabWidget*> ("guideTopics"));
                 current->showNormal ();
                 current->raise ();
                 current->activateWindow ();
@@ -390,11 +541,18 @@ showGuide (QWidget* parent, bool ru)
     auto* layout = new QVBoxLayout (dialog);
     layout->setContentsMargins (14, 8, 14, 14);
     auto* tabs = new QTabWidget;
+    tabs->setObjectName ("guideTopics");
     tabs->setDocumentMode (true);
     layout->addWidget (tabs);
     addTopic (
         tabs, ru, ru ? "Память" : "Memory", Figure::Sector, memoryGuide (ru),
         {reference ("openocd.org/doc/html/Flash-Commands.html", "OpenOCD Flash"), reference ("openocd.org/doc/html/General-Commands.html", "OpenOCD Target")});
+    addTopic (tabs, ru, ru ? "Отладка" : "Debug", Figure::Search, debugGuide (ru),
+              {reference ("openocd.org/doc/html/General-Commands.html", "OpenOCD"),
+               reference ("openocd.org/doc/html/Architecture-and-Core-Commands.html", "Vector Catch"),
+               reference ("arm-software.github.io/CMSIS_5/SVD/html/elem_registers.html", "CMSIS-SVD")});
+    tabs->widget (tabs->count () - 1)->setObjectName ("debugGuide");
+    selectDebug (tabs);
     addTopic (tabs, ru, ru ? "Драйверы USB" : "USB drivers", Figure::Adapter, driversGuide (ru),
               {reference ("www.st.com/en/development-tools/stsw-link009.html", "ST"), reference ("kb.segger.com/J-Link_WinUSB_driver_selection", "SEGGER"),
                reference ("www.olimex.com/Products/ARM/JTAG/ARM-USB-TINY-H/", "Olimex"),

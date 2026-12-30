@@ -5,7 +5,7 @@
 .PARAMETER Installer
     Относительный или полный путь к доверенному EXE, собранному Inno Setup 7.
 .EXAMPLE
-    .\tests\installer_test.ps1 -Installer .\out\FirmwareLoader-0.9.0-Setup.exe
+    .\tests\installer_test.ps1 -Installer .\out\FirmwareLoader-0.10.0-Setup.exe
 .NOTES
     Запускайте в Windows без повышения прав, когда приложение ещё не установлено.
     Тест устанавливает standard на русском языке, затем full на английском.
@@ -93,6 +93,8 @@ function Assert-TestInstallation([bool] $Full) {
     }
     Assert-TestPath (Join-Path $app 'licenses\zlib.txt') $false
     Assert-TestPath (Join-Path $app 'licenses\libpng.txt') $false
+    Assert-TestPath (Join-Path $app 'licenses\capstone\LICENSE.TXT') $false
+    Assert-TestPath (Join-Path $app 'licenses\capstone\LICENSE_LLVM.TXT') $false
 
     $engines = (Invoke-TestCli 'engines').engines
     foreach ($id in $enginePaths.Keys) {

@@ -1,11 +1,12 @@
 /*!
  * \file core.cpp
  * \brief Каталог профилей и подбор параметров сеанса OpenOCD.
- * \version 0.9.0
- * \date 2026-12-29
+ * \version 0.10.0
+ * \date 2026-12-30
  */
 
 #include "core.h"
+#include "mapimport.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -405,6 +406,21 @@ lockPath (const QString& key)
 QJsonObject
 runJob (const QJsonObject& request, const LogSink& log, const std::atomic_bool& canceled)
 {
+    return withProbe (request, log, canceled, executeOpenOcd);
+}
+
+/*!
+ * \brief Проверяет привязку и удерживает обе блокировки при работе с выбранным программатором.
+ * \param request Параметры запроса.
+ * \param log Приёмник журнала.
+ * \param canceled Запрос отмены.
+ * \param operation Действие для проверенного адаптера.
+ * \param draft Черновик профиля, допустимый только для чтения геометрии.
+ * \return Ответ исполнителя либо причина отказа.
+ */
+static QJsonObject
+withProbe (const QJsonObject& request, const LogSink& log, const std::atomic_bool& canceled, const ProbeOperation& operation, const QJsonObject* draft)
+{
     const bool ru = request.value ("ru").toBool ();
     const auto fail = [ru] (const QString& russian, const QString& english)
     { return QJsonObject {{"ok", false}, {"code", "config"}, {"message", ru ? russian : english}}; };
@@ -417,14 +433,18 @@ runJob (const QJsonObject& request, const LogSink& log, const std::atomic_bool& 
     const auto probeId = request["probe"].toString ();
     const auto probe = lookup (data["probes"].toArray (), probeId);
     const auto targetId = request["target"].toString ().trimmed ();
-    const auto target = lookup (data["targets"].toArray (), targetId);
     const auto action = request["action"].toString ();
+    if ((draft != nullptr) != (action == "board-map"))
+    {
+        return fail ("Черновик доступен только для чтения карты.", "A draft is only valid for a memory map query.");
+    }
+    const auto target = draft ? *draft : lookup (data["targets"].toArray (), targetId);
     const bool bare = action == "scan" && targetId.isEmpty ();
     if (probe.isEmpty () || (target.isEmpty () && !bare))
     {
         return fail ("Проверьте профиль программатора и МК", "Check the probe and target profiles");
     }
-    if (!bare)
+    if (!bare && !draft)
     {
         const auto error = validateMemoryMap (target, ru);
         if (!error.isEmpty ())
@@ -552,7 +572,7 @@ runJob (const QJsonObject& request, const LogSink& log, const std::atomic_bool& 
     {
         log ("OpenOCD — " + job["exe"].toString ());
     }
-    const auto attempt = executeOpenOcd (job, log, canceled);
+    const auto attempt = operation (job, log, canceled);
     /* Старые ST-Link/V2 до V2J24 не реализуют DAP. Повтор допустим только при явном отказе драйвера до чтения ID. */
     if (probeId != "stlink" || job["hla"].toBool () || job["legacy"].toBool () || attempt["code"] != "connect" || !attempt["requiresHla"].toBool () ||
         !attempt["detected"].toString ().isEmpty () || canceled.load ())
@@ -579,7 +599,48 @@ runJob (const QJsonObject& request, const LogSink& log, const std::atomic_bool& 
     }
     job["interfaceCfg"] = script;
     job["hla"] = true;
-    auto result = executeOpenOcd (job, log, canceled);
+    auto result = operation (job, log, canceled);
     result["hla"] = true;
     return result;
+}
+
+QJsonObject
+withProbe (const QJsonObject& request, const LogSink& log, const std::atomic_bool& canceled, const ProbeOperation& operation)
+{
+    return withProbe (request, log, canceled, operation, nullptr);
+}
+
+QJsonObject
+readBoardMap (const QJsonObject& request, const QJsonObject& target, const LogSink& log, const std::atomic_bool& canceled)
+{
+    const bool ru = request["ru"].toBool ();
+    const auto fail = [] (const QString& reason) { return QJsonObject {{"error", reason}}; };
+    if (canceled.load () || request["dryRun"].toBool ())
+    {
+        return fail (ru ? "Чтение карты не запускалось." : "Memory map query was not started.");
+    }
+    const auto id = target["id"].toString ().trimmed ();
+    const auto cfg = target["targetCfg"].toString ();
+    if (id.isEmpty () || !cfg.endsWith (".cfg", Qt::CaseInsensitive) || !target["probes"].toArray ().contains (request["probe"].toString ()) ||
+        (target.contains ("chipId") && !QRegularExpression (R"(\A0[xX][0-9a-fA-F]{1,3}\z)").match (target["chipId"].toString ()).hasMatch ()))
+    {
+        return fail (ru ? "Проверьте id, targetCfg, probes и chipId контроллера." : "Check the target id, targetCfg, probes and chipId.");
+    }
+    /* В черновик не переносятся операции над памятью, имена файлов и параметры других сеансов. */
+    QJsonObject draft {{"id", id}, {"targetCfg", cfg}, {"probes", target["probes"]}, {"microsemi", target["microsemi"]}, {"chipId", target["chipId"]}};
+    QJsonObject query {{"action", "board-map"}, {"target", id}};
+    for (const auto& key : {"ru", "probe", "serial", "path", "flashProPort", "engine", "speed", "transport"})
+    {
+        query[key] = request[key];
+    }
+    const auto result = withProbe (query, log, canceled, executeOpenOcd, &draft);
+    if (canceled.load ())
+    {
+        return fail (ru ? "Чтение карты отменено." : "Memory map query canceled.");
+    }
+    if (!result["ok"].toBool () || result["flashInfo"].toString ().isEmpty ())
+    {
+        return fail (result["message"].toString (ru ? "Не получена геометрия Flash." : "Missing Flash bank geometry."));
+    }
+    return mapFromFlashInfo (result["flashInfo"].toString (), ru);
 }

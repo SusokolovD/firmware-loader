@@ -1,8 +1,8 @@
 /*!
  * \file settings.cpp
  * \brief Просмотр встроенных профилей и редактирование пользовательского каталога.
- * \version 0.9.0
- * \date 2026-12-29
+ * \version 0.10.0
+ * \date 2026-12-30
  */
 
 #include "settings.h"
@@ -11,6 +11,8 @@
 #include "mapeditor.h"
 
 #include <QCheckBox>
+#include <QComboBox>
+#include <QCompleter>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDir>
@@ -210,6 +212,145 @@ entryError (const QString& key, const QJsonObject& row, const QSet<QString>& pro
 }
 
 /*!
+ * \brief Выбирает файл и сохраняет переносимый путь, когда он входит в каталог scripts.
+ * \param parent Окно редактора.
+ * \param title Заголовок диалога.
+ * \param scripts Настроенные каталоги scripts.
+ * \return Выбранный путь либо пустая строка при отмене.
+ */
+static QString
+selectCfg (QWidget* parent, const QString& title, const QStringList& scripts)
+{
+    const auto path = QFileDialog::getOpenFileName (parent, title, scripts.value (0), "OpenOCD (*.cfg)");
+    if (path.isEmpty ())
+    {
+        return {};
+    }
+    for (const auto& dir : scripts)
+    {
+        const auto relative = QDir (dir).relativeFilePath (path);
+        if (!relative.startsWith ("../") && QDir::isRelativePath (relative))
+        {
+            return QDir::fromNativeSeparators (relative);
+        }
+    }
+    return QDir::fromNativeSeparators (path);
+}
+
+QJsonObject
+newTarget (QWidget* parent, const QSet<QString>& ids, const QJsonArray& probes, const QStringList& scripts, bool ru)
+{
+    QDialog dialog (parent);
+    dialog.setWindowTitle (ru ? "Новый микроконтроллер" : "New microcontroller");
+    dialog.resize (560, 452);
+    auto* layout = new QVBoxLayout (&dialog);
+    layout->setContentsMargins (22, 18, 22, 18);
+    layout->setSpacing (10);
+    auto* form = new QFormLayout;
+    form->setFieldGrowthPolicy (QFormLayout::AllNonFixedFieldsGrow);
+    layout->addLayout (form);
+    auto* id = new QLineEdit;
+    id->setObjectName ("newTargetId");
+    id->setPlaceholderText (ru ? "Точная модель, например STM32F405VG" : "Exact part, e.g. STM32F405VG");
+    form->addRow (ru ? "Модель / ID" : "Part / ID", id);
+    auto* name = new QLineEdit;
+    name->setPlaceholderText (ru ? "По умолчанию как у модели" : "Defaults to the part number");
+    form->addRow (ru ? "Название" : "Name", name);
+    auto* source = new QHBoxLayout;
+    auto* cfg = new QComboBox;
+    cfg->setObjectName ("newTargetCfg");
+    cfg->setEditable (true);
+    cfg->setInsertPolicy (QComboBox::NoInsert);
+    cfg->setSizeAdjustPolicy (QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    cfg->lineEdit ()->setPlaceholderText (ru ? "Поиск по имени файла…" : "Search by filename…");
+    QStringList candidates;
+    for (const auto& root : scripts)
+    {
+        const QDir folder (QDir (root).filePath ("target"));
+        for (const auto& file : folder.entryList ({"*.cfg"}, QDir::Files))
+        {
+            candidates.append ("target/" + file);
+        }
+    }
+    candidates.removeDuplicates ();
+    candidates.sort (Qt::CaseInsensitive);
+    cfg->addItems (candidates);
+    cfg->setCurrentIndex (-1);
+    cfg->completer ()->setCompletionMode (QCompleter::PopupCompletion);
+    cfg->completer ()->setFilterMode (Qt::MatchContains);
+    source->addWidget (cfg, 1);
+    auto* browse = UiKit::button ({}, "open");
+    browse->setToolTip (ru ? "Выбрать другой CFG…" : "Browse for another CFG…");
+    source->addWidget (browse);
+    form->addRow ("OpenOCD", source);
+    QObject::connect (browse, &QPushButton::clicked, &dialog,
+                      [&]
+                      {
+                          const auto path = selectCfg (&dialog, "OpenOCD", scripts);
+                          if (!path.isEmpty ())
+                          {
+                              cfg->setEditText (path);
+                          }
+                      });
+    layout->addWidget (UiKit::label (ru ? "Подходящие программаторы" : "Compatible probes", "group"));
+    auto* list = new QListWidget;
+    layout->addWidget (list, 1);
+    QSet<QString> available;
+    for (const auto& item : probes)
+    {
+        const auto probe = item.toObject ();
+        auto* entry = new QListWidgetItem (probe["name"].toString (), list);
+        entry->setData (Qt::UserRole, probe["id"].toString ());
+        entry->setCheckState (Qt::Unchecked);
+        available.insert (probe["id"].toString ());
+    }
+    auto* hint =
+        UiKit::label (ru ? "На следующем шаге можно получить карту из CFG или с платы." : "Next, import a memory map from the CFG or from the board.", "muted");
+    hint->setWordWrap (true);
+    layout->addWidget (hint);
+    auto* next = footer (dialog, layout, ru);
+    next->setText (ru ? "Карта памяти…" : "Memory map…");
+    next->setDefault (true);
+    QJsonObject result;
+    QObject::connect (next, &QPushButton::clicked, &dialog,
+                      [&]
+                      {
+                          const auto model = id->text ().trimmed ();
+                          const auto caption = name->text ().trimmed ();
+                          QJsonArray selected;
+                          for (int i = 0; i < list->count (); ++i)
+                          {
+                              if (list->item (i)->checkState () == Qt::Checked)
+                              {
+                                  selected.append (list->item (i)->data (Qt::UserRole).toString ());
+                              }
+                          }
+                          const auto path = QDir::fromNativeSeparators (cfg->currentText ().trimmed ());
+                          const QJsonObject draft {{"id", model}, {"name", caption.isEmpty () ? model : caption}, {"targetCfg", path}, {"probes", selected}};
+                          const auto error = entryError ("targets", draft, available);
+                          if (ids.contains (model))
+                          {
+                              hint->setText (ru ? "Этот ID уже занят." : "This ID is already in use.");
+                              id->setFocus ();
+                              return;
+                          }
+                          if (!error.isEmpty ())
+                          {
+                              hint->setText (error == "probes" ? (ru ? "Отметьте хотя бы один программатор." : "Select at least one probe.")
+                                                               : (ru ? "Проверьте поле " : "Check field ") + error);
+                              return;
+                          }
+                          const auto map = editMemoryMap (&dialog, draft, ru, scripts);
+                          if (!map.isEmpty ())
+                          {
+                              result = withMemoryMap (draft, map);
+                              dialog.accept ();
+                          }
+                      });
+    return dialog.exec () == QDialog::Accepted ? result : QJsonObject ();
+}
+
+/*!
  * \brief Проверяет версию выбранного файла без загрузки конфигурации и обращения к плате.
  * \param parent Владелец окна результата.
  * \param path Полный путь к программе.
@@ -364,26 +505,33 @@ editEntry (QWidget* parent, const QString& key, QJsonObject row, const QSet<QStr
                                   QMessageBox::warning (&dialog, "JSON", ru ? "Исправьте профиль JSON." : "Check the JSON profile.");
                                   return;
                               }
-                              QString path = QFileDialog::getOpenFileName (&dialog, cfg, scripts.value (0), "OpenOCD (*.cfg)");
+                              const auto path = selectCfg (&dialog, cfg, scripts);
                               if (path.isEmpty ())
                               {
                                   return;
                               }
-                              for (const auto& dir : scripts)
-                              {
-                                  const auto relative = QDir (dir).relativeFilePath (path);
-                                  if (!relative.startsWith ("../") && QDir::isRelativePath (relative))
-                                  {
-                                      path = relative;
-                                      break;
-                                  }
-                              }
-                              obj[cfg] = QDir::fromNativeSeparators (path);
+                              obj[cfg] = path;
                               json->setPlainText (QString::fromUtf8 (QJsonDocument (obj).toJson ()));
                           });
         if (key == "targets")
         {
             auto* editMap = button (actions, ru ? "Карта памяти…" : "Memory map…");
+            QObject::connect (button (actions, "SVD…"), &QPushButton::clicked, &dialog,
+                              [&]
+                              {
+                                  auto obj = QJsonDocument::fromJson (json->toPlainText ().toUtf8 ()).object ();
+                                  if (obj.isEmpty ())
+                                  {
+                                      QMessageBox::warning (&dialog, "JSON", ru ? "Исправьте профиль JSON." : "Check the JSON profile.");
+                                      return;
+                                  }
+                                  const auto path = QFileDialog::getOpenFileName (&dialog, "CMSIS-SVD", obj["svd"].toString (), "CMSIS-SVD (*.svd *.xml)");
+                                  if (!path.isEmpty ())
+                                  {
+                                      obj["svd"] = QDir::fromNativeSeparators (path);
+                                      json->setPlainText (QString::fromUtf8 (QJsonDocument (obj).toJson ()));
+                                  }
+                              });
             editMap->setIcon (UiKit::glyph ("ram"));
             QObject::connect (editMap, &QPushButton::clicked, &dialog,
                               [&]
@@ -394,7 +542,7 @@ editEntry (QWidget* parent, const QString& key, QJsonObject row, const QSet<QStr
                                       QMessageBox::warning (&dialog, "JSON", ru ? "Исправьте профиль JSON." : "Check the JSON profile.");
                                       return;
                                   }
-                                  const auto map = editMemoryMap (&dialog, obj, ru);
+                                  const auto map = editMemoryMap (&dialog, obj, ru, scripts);
                                   if (!map.isEmpty ())
                                   {
                                       json->setPlainText (QString::fromUtf8 (QJsonDocument (withMemoryMap (obj, map)).toJson ()));
@@ -567,6 +715,9 @@ editSettings (QWidget* parent, bool ru)
     detail->addWidget (preview);
     auto* actions = new QHBoxLayout;
     layout->addLayout (actions);
+    auto* emptyTarget = button (actions, ru ? "Новый МК" : "New MCU");
+    emptyTarget->setIcon (UiKit::glyph ("chip"));
+    emptyTarget->setToolTip (ru ? "Новый профиль без заранее заданной карты памяти." : "Create a profile without a predefined memory map.");
     auto* add = button (actions, ru ? "Добавить" : "Add");
     add->setIcon (UiKit::glyph ("add"));
     auto* importButton = button (actions, ru ? "Импорт JSON…" : "Import JSON…");
@@ -600,6 +751,19 @@ editSettings (QWidget* parent, bool ru)
         }
         return result;
     };
+    const auto scriptDirs = [&]
+    {
+        QStringList paths;
+        for (const auto& entry : rows ("engines"))
+        {
+            const auto dir = enginePath (entry.toObject ()["scripts"].toString ());
+            if (QFileInfo (dir).isDir ())
+            {
+                paths.append (dir);
+            }
+        }
+        return paths;
+    };
     QString key;
     const auto selected = [&]
     {
@@ -626,6 +790,7 @@ editSettings (QWidget* parent, bool ru)
         }
         version->setVisible (key == "engines");
         mapButton->setVisible (key == "targets");
+        emptyTarget->setVisible (key == "targets");
         importButton->setVisible (key != "engines");
         add->setText (key == "engines" ? (ru ? "Добавить" : "Add") : (ru ? "Создать по образцу" : "Add from template"));
         note->setText (key == "targets" ? (ru ? "Изменения карты памяти хранятся в config/local.json. Исходные профили остаются без изменений."
@@ -670,7 +835,7 @@ editSettings (QWidget* parent, bool ru)
         }
         else
         {
-            const auto map = editMemoryMap (&dialog, obj, ru);
+            const auto map = editMemoryMap (&dialog, obj, ru, scriptDirs ());
             if (map.isEmpty ())
             {
                 return;
@@ -693,7 +858,7 @@ editSettings (QWidget* parent, bool ru)
     };
     QObject::connect (mapButton, &QPushButton::clicked, &dialog, [&] { updateMap (false); });
     QObject::connect (reset, &QPushButton::clicked, &dialog, [&] { updateMap (true); });
-    const auto change = [&] (bool create, bool fromFile)
+    const auto change = [&] (bool create, bool fromFile, bool blank = false)
     {
         auto entries = local.value (key).toArray ();
         const int boundary = builtin.value (key).toArray ().size ();
@@ -721,7 +886,7 @@ editSettings (QWidget* parent, bool ru)
                 return;
             }
         }
-        else if (create)
+        else if (create && !blank)
         {
             if (key == "engines")
             {
@@ -733,20 +898,12 @@ editSettings (QWidget* parent, bool ru)
                 obj["name"] = obj["name"].toString () + (ru ? " (копия)" : " (copy)");
             }
         }
-        else
+        else if (!blank)
         {
             taken.remove (obj["id"].toString ());
         }
-        QStringList scripts;
-        for (const auto& entry : rows ("engines"))
-        {
-            const auto dir = enginePath (entry.toObject ()["scripts"].toString ());
-            if (QFileInfo (dir).isDir ())
-            {
-                scripts.append (dir);
-            }
-        }
-        const auto result = editEntry (&dialog, key, obj, taken, ids ("probes"), scripts, ru);
+        const auto result = blank ? newTarget (&dialog, taken, rows ("probes"), scriptDirs (), ru)
+                                  : editEntry (&dialog, key, obj, taken, ids ("probes"), scriptDirs (), ru);
         if (!result.isEmpty ())
         {
             if (create)
@@ -769,6 +926,7 @@ editSettings (QWidget* parent, bool ru)
         }
     };
     QObject::connect (add, &QPushButton::clicked, &dialog, [&] { change (true, false); });
+    QObject::connect (emptyTarget, &QPushButton::clicked, &dialog, [&] { change (true, false, true); });
     QObject::connect (importButton, &QPushButton::clicked, &dialog, [&] { change (true, true); });
     QObject::connect (edit, &QPushButton::clicked, &dialog, [&] { change (false, false); });
     QObject::connect (list, &QListWidget::itemDoubleClicked, &dialog, [&] { (key == "targets" && !edit->isEnabled () ? mapButton : edit)->click (); });

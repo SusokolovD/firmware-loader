@@ -232,6 +232,15 @@ LoaderWindow::restore (QJsonObject project, const QString& id)
         {
             data["file"] = QDir::cleanPath (QFileInfo (projectPath).absoluteDir ().absoluteFilePath (path));
         }
+        auto debugSettings = data["debug"].toObject ();
+        auto elf = debugSettings["elf"].toObject ();
+        const auto symbols = elf["path"].toString ();
+        if (!symbols.isEmpty ())
+        {
+            elf["path"] = QDir::cleanPath (QFileInfo (projectPath).absoluteDir ().absoluteFilePath (symbols));
+            debugSettings["elf"] = elf;
+            data["debug"] = debugSettings;
+        }
         auto* child = makeDevice (modules.value (group), data, profiles, used);
         if (!selection || (!id.isEmpty () && data["id"] == id))
         {
@@ -333,7 +342,7 @@ askName (QWidget* parent, bool module, QString suggestion, const QSet<QString>& 
 void
 LoaderWindow::addDevice (QJsonObject data)
 {
-    if (!tasks.isEmpty () || !batch.isEmpty ())
+    if (!tasks.isEmpty () || !batch.isEmpty () || debugging ())
     {
         return;
     }
@@ -376,7 +385,7 @@ LoaderWindow::addDevice (QJsonObject data)
 void
 LoaderWindow::manage (const QString& action)
 {
-    if (!tasks.isEmpty () || !batch.isEmpty ())
+    if (!tasks.isEmpty () || !batch.isEmpty () || debugging ())
     {
         return;
     }
@@ -578,8 +587,22 @@ LoaderWindow::saveProject (bool choose)
                 return false;
             }
             item["file"] = folder.relativeFilePath (image);
-            devices.replace (i, item);
         }
+        auto debugSettings = item["debug"].toObject ();
+        auto elf = debugSettings["elf"].toObject ();
+        const auto symbols = elf["path"].toString ();
+        if (!symbols.isEmpty ())
+        {
+            if (QFileInfo (symbols) == output)
+            {
+                QMessageBox::warning (this, "ELF", txt ("Выберите другой путь для проекта.", "Choose a different project path."));
+                return false;
+            }
+            elf["path"] = folder.relativeFilePath (symbols);
+            debugSettings["elf"] = elf;
+            item["debug"] = debugSettings;
+        }
+        devices.replace (i, item);
     }
     project["devices"] = devices;
     const auto bytes = QJsonDocument (project).toJson (QJsonDocument::Indented);
@@ -600,7 +623,7 @@ LoaderWindow::saveProject (bool choose)
 void
 LoaderWindow::openProject (QString path)
 {
-    if (!tasks.isEmpty () || !batch.isEmpty ())
+    if (!tasks.isEmpty () || !batch.isEmpty () || debugging ())
     {
         return;
     }
@@ -648,7 +671,7 @@ LoaderWindow::openProject (QString path)
 bool
 LoaderWindow::leave ()
 {
-    if (!memory->canDiscard ())
+    if (debugging () || !memory->canDiscard ())
     {
         return false;
     }

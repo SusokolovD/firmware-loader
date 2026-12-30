@@ -61,7 +61,7 @@ LoaderWindow::start (QJsonObject options)
 {
     const auto item = current ();
     const QString id = item["id"].toString ();
-    if (!active || tasks.contains (id) || !batch.isEmpty ())
+    if (!active || tasks.contains (id) || !batch.isEmpty () || debugging ())
     {
         return;
     }

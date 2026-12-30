@@ -8,6 +8,7 @@
 #include "window.h"
 #include "core.h"
 #include "memorypane.h"
+#include "debugpane.h"
 
 #include <QFileInfo>
 #include <QDir>
@@ -41,8 +42,47 @@ LoaderWindow::current () const
 }
 
 void
+LoaderWindow::configureDebug (const QJsonObject& profile)
+{
+    delete debug;
+    debug = new DebugPane (profile, current ()["debug"].toObject ());
+    debugLayout->addWidget (debug);
+    debug->device = [this] { return current (); };
+    debug->boards = [this] { return snapshot ()["devices"].toArray (); };
+    debug->journal = [this] (const QString& line) { record (line, line.contains ('\n') || line.startsWith ("OpenOCD — ")); };
+    debug->state = [this]
+    {
+        focusDebug->setChecked (debugging ());
+        syncState ();
+    };
+    debug->modified = [this]
+    {
+        if (active && !loading)
+        {
+            auto item = current ();
+            item["debug"] = debug->save ();
+            active->setData (0, Qt::UserRole, item);
+            dirty = true;
+            syncState ();
+        }
+    };
+}
+
+bool
+LoaderWindow::debugging () const
+{
+    return debug && debug->busy ();
+}
+
+void
 LoaderWindow::selectDevice ()
 {
+    if (debugging ())
+    {
+        const QSignalBlocker guard (tree);
+        tree->setCurrentItem (active);
+        return;
+    }
     auto* choice = tree->currentItem ();
     if (!choice || !choice->parent ())
     {
@@ -79,6 +119,7 @@ LoaderWindow::selectDevice ()
     address->setText (item["address"].toString (profile["base"].toString ()));
     updateFile (item["file"].toString ());
     memory->configure (profile);
+    configureDebug (profile);
     loading = false;
     syncState ();
 }
@@ -266,6 +307,24 @@ LoaderWindow::updateProbes ()
 }
 
 void
+LoaderWindow::debugView ()
+{
+    const bool page = tabs->currentIndex () == 2;
+    const bool focus = page && focusDebug->isChecked ();
+    focusDebug->setVisible (page);
+    focusDebug->setText (focus ? txt ("Свернуть", "Collapse") : txt ("Развернуть", "Expand"));
+    focusDebug->setIcon (glyph (focus ? "collapse" : "expand"));
+    controls->setVisible (!focus);
+    navigation->setVisible (!focus);
+    scan->setVisible (!focus && !debugging ());
+    const auto item = current ();
+    const auto adapter = byId (profiles["probes"].toArray (), item["probe"].toString ());
+    status->setText (focus ? item["target"].toString () + "   ·   " + adapter["name"].toString () + "   ·   " + item["transport"].toString ().toUpper () +
+                                 "   " + QString::number (item["speed"].toInt ()) + txt (" кГц", " kHz")
+                           : status->toolTip ());
+}
+
+void
 LoaderWindow::syncState ()
 {
     const auto item = current ();
@@ -279,10 +338,19 @@ LoaderWindow::syncState ()
     setWindowTitle (projectName->text () + " — Firmware Loader");
     title->setText (active ? item["name"].toString () : txt ("Добавьте устройство", "Add a device"));
     title->setToolTip (title->text ());
-    controls->setEnabled (enabled);
+    const bool attached = debugging ();
+    controls->setEnabled (enabled && !attached);
+    navigation->setEnabled (!attached);
     tabs->setEnabled (enabled);
-    scan->setEnabled (enabled);
+    tabs->setTabEnabled (0, !attached);
+    tabs->setTabEnabled (1, !attached);
+    tabs->setTabEnabled (2, !pending && active);
+    scan->setEnabled (enabled && !attached);
     actions->setEnabled (!pending);
+    for (auto* control : actions->findChildren<QPushButton*> ())
+    {
+        control->setEnabled (!attached || control->property ("duringDebug").toBool ());
+    }
     cancel->setVisible (pending);
     progress->setRange (0, tasks.isEmpty () ? 1 : 0);
     if (tasks.isEmpty ())
@@ -299,8 +367,9 @@ LoaderWindow::syncState ()
     const auto state =
         busy ? (!batch.isEmpty () ? txt ("Серия · прошито ", "Production · flashed ") + QString::number (flashed.size ()) : txt ("Выполняется…", "Running…"))
              : states.value (id, fallback);
-    status->setText (state);
-    status->setToolTip (state);
+    status->setText (attached ? txt ("Сеанс отладки", "Debug session") : state);
+    status->setToolTip (status->text ());
+    debugView ();
     if (active)
     {
         active->setIcon (0, glyph (busy ? "cycle" : "chip", night ? "#52d8bf" : "#007567"));

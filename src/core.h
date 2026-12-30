@@ -16,6 +16,39 @@
 using LogSink = std::function<void (const QString&)>; /*!< Приёмник строк журнала OpenOCD. */
 
 /*!
+ * \brief Получает геометрию основной Flash с подключённой платы до сохранения карты МК.
+ * \param request Параметры адаптера, транспорта и сборки.
+ * \param target Новый или существующий профиль контроллера.
+ * \param log Приёмник сообщений.
+ * \param canceled Признак отмены.
+ * \return Проверенная геометрия для предварительного просмотра либо поле error.
+ */
+QJsonObject
+readBoardMap (const QJsonObject& request, const QJsonObject& target, const LogSink& log, const std::atomic_bool& canceled);
+using ProbeOperation = std::function<QJsonObject (const QJsonObject&, const LogSink&, const std::atomic_bool&)>; /*!< Работа с занятым адаптером. */
+
+/*!
+ * \brief Удерживает блокировку проверенного адаптера до завершения операции.
+ * \param request Описание действия, адаптера и платы.
+ * \param log Приёмник журнала.
+ * \param canceled Признак отмены.
+ * \param operation Операция с уже настроенным адаптером.
+ * \return Итог выполнения или причина отказа.
+ */
+QJsonObject
+withProbe (const QJsonObject& request, const LogSink& log, const std::atomic_bool& canceled, const ProbeOperation& operation);
+
+/*!
+ * \brief Готовит проверенные команды запуска длительного сеанса без сброса.
+ * \param job Профиль из withProbe.
+ * \param port Локальный порт Tcl.
+ * \param marker Уникальная метка готовности.
+ * \return Аргументы OpenOCD или пустой список при ошибке проверки.
+ */
+QStringList
+debugArguments (const QJsonObject& job, quint16 port, const QString& marker);
+
+/*!
  * \brief Выбирает заводской каталог из комплекта или из встроенных ресурсов.
  * \return Путь к файлу профилей для ядра и редактора настроек.
  */

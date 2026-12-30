@@ -21,10 +21,11 @@
 #include <memory>
 
 class MemoryPane;
+class DebugPane;
 
 #ifdef FW_UI_TEST
 /*!
- * \brief Проверяет обе вкладки без физического подключения к программатору.
+ * \brief Проверяет вкладки, доступ к плате разрешает только отдельный ключ ручного теста.
  * \return Ноль при успешной проверке.
  */
 int
@@ -172,6 +173,18 @@ private:
      */
     void syncState ();
     /*!
+     * \brief Перестраивает инструменты при выборе платы.
+     * \param profile Карта памяти и описание микроконтроллера.
+     */
+    void configureDebug (const QJsonObject& profile);
+    /*!
+     * \brief Проверяет занятость адаптера отладчиком.
+     * \return Активно подключение к основной или эталонной плате.
+     */
+    bool debugging () const;
+    /*! \brief Освобождает место для таблиц и графиков при отладке. */
+    void debugView ();
+    /*!
      * \brief Проверяет и подтверждает операцию.
      * \param options Параметры запроса.
      */
@@ -230,6 +243,10 @@ private:
     QWidget* actions = nullptr; /*!< Действия над проектом. */
     QTabWidget* tabs = nullptr; /*!< Рабочие режимы. */
     MemoryPane* memory = nullptr; /*!< Вкладка расширенного режима. */
+    DebugPane* debug = nullptr; /*!< Инструменты отладки выбранной платы. */
+    QVBoxLayout* debugLayout = nullptr; /*!< Сменное содержимое страницы отладки. */
+    QWidget* navigation = nullptr; /*!< Дерево и операции над устройствами. */
+    QPushButton* focusDebug = nullptr; /*!< Компактное представление соединения. */
     QComboBox* target = nullptr; /*!< Выбор контроллера. */
     QComboBox* probe = nullptr; /*!< Выбор адаптера и его номера. */
     QComboBox* bus = nullptr; /*!< Выбор интерфейса. */
